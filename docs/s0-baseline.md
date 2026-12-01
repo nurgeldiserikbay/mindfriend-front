@@ -33,6 +33,7 @@
 | ADR-25 | Чистое Dart-ядро (`lib/core`) без Flutter-зависимостей: движок, планировщик, прогресс тестируются unit-тестами на хосте | логика в виджетах | proposed |
 | ADR-26 | Без стороннего state management в MVP: `ChangeNotifier` + `InheritedNotifier` | riverpod/bloc | proposed, пересмотреть при росте |
 | ADR-27 | Material-виджеты из `package:material_ui` (Flutter 3.50) | `package:flutter/material.dart` (deprecated path) | proposed |
+| ADR-28 | Поле-уровневое шифрование дневника и артефактов: AES-256-GCM (pointycastle), отдельный ключ в keystore, AAD привязывает шифртекст к строке; потерянный ключ блокирует дневник без сброса | только шифрование всей БД | proposed (S2-04) |
 
 ## Безопасный локальный срез
 S1–S2 на синтетических данных, без сети. Ни один экран не делает HTTP-запросов. Тексты, помеченные draft, не попадают в public-сборку.

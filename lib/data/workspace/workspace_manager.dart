@@ -10,10 +10,14 @@ import 'workspace_registry.dart';
 
 /// An open, migrated, encrypted workspace database.
 class LocalDatabase {
-  LocalDatabase._(this.workspaceId, this.db);
+  LocalDatabase._(this.workspaceId, this.db, this.journalKey);
 
   final String workspaceId;
   final Database db;
+
+  /// Separate key for journal field encryption (proposed ADR-28). Null when
+  /// entries exist but the key is gone: the journal is locked, never reset.
+  final Uint8List? journalKey;
   bool _closed = false;
 
   bool get isClosed => _closed;
@@ -115,6 +119,7 @@ class WorkspaceManager {
       db.close();
       rethrow;
     }
+    final journalKey = await _loadJournalKey(id, db);
     final state = await registry.load();
     await registry.save(
       RegistryState(
@@ -125,7 +130,7 @@ class WorkspaceManager {
         ],
       ),
     );
-    return _open = LocalDatabase._(id, db);
+    return _open = LocalDatabase._(id, db, journalKey);
   }
 
   Future<OpenResult> switchTo(String workspaceId) async {
@@ -169,7 +174,23 @@ class WorkspaceManager {
       db.close();
       return MigrationFailed(id, e);
     }
-    return Opened(_open = LocalDatabase._(id, db));
+    final journalKey = await _loadJournalKey(id, db);
+    return Opened(_open = LocalDatabase._(id, db, journalKey));
+  }
+
+  static String journalKeyId(String workspaceId) => '$workspaceId.journal';
+
+  /// Creates the journal key only while the journal is empty, so a lost key
+  /// can never make old entries look deleted (U14: no reset).
+  Future<Uint8List?> _loadJournalKey(String id, Database db) async {
+    final existing = await keyStore.read(journalKeyId(id));
+    if (existing != null) return existing;
+    final hasEntries = db
+        .select('SELECT 1 FROM journal_entry LIMIT 1')
+        .isNotEmpty;
+    if (hasEntries) return null;
+    await keyStore.write(journalKeyId(id), generateDatabaseKey());
+    return keyStore.read(journalKeyId(id));
   }
 
   Database _openEncrypted(String id, Uint8List key) {

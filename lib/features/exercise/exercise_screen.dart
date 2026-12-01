@@ -11,6 +11,7 @@ import '../../data/program_repository.dart';
 import '../../data/task_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/confirm_dialog.dart';
+import '../journal/journal_screen.dart';
 import '../../widgets/draft_badge.dart';
 import '../programs/program_labels.dart';
 import '../support/support_screen.dart';
@@ -211,6 +212,13 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           Text(l10n.exerciseArtifact, style: theme.textTheme.titleSmall),
           const SizedBox(height: AppTheme.spacing / 2),
           Text(card.completionArtifact),
+          if (session?.journal != null &&
+              (status == TaskStatus.done || status == TaskStatus.inProgress))
+            _ArtifactSection(
+              session: session!,
+              occurrenceId: _occurrence.id,
+              hint: card.completionArtifact,
+            ),
           const SizedBox(height: AppTheme.spacing * 3),
           Text(l10n.exerciseOptional),
           const SizedBox(height: AppTheme.spacing * 3),
@@ -276,5 +284,64 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
         ),
       ),
     ];
+  }
+}
+
+/// Optional free-text result of a task (doc 22 ART). Stored only as an
+/// encrypted journal entry linked to the occurrence, never in task_event.
+class _ArtifactSection extends StatelessWidget {
+  const _ArtifactSection({
+    required this.session,
+    required this.occurrenceId,
+    required this.hint,
+  });
+
+  final AppSession session;
+  final String occurrenceId;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final journal = session.journal!;
+    if (!journal.available) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppTheme.spacing),
+        child: Text(l10n.journalLockedTitle),
+      );
+    }
+    final existing = journal.artifactFor(occurrenceId);
+    return Padding(
+      padding: const EdgeInsets.only(top: AppTheme.spacing),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (existing?.text != null) ...[
+            Text(existing!.text!, key: const Key('artifact-text')),
+            const SizedBox(height: AppTheme.spacing / 2),
+          ],
+          OutlinedButton.icon(
+            key: const Key('artifact-edit'),
+            icon: const Icon(Icons.edit_note),
+            label: Text(
+              existing == null ? l10n.artifactAdd : l10n.artifactEdit,
+            ),
+            onPressed: existing != null && !existing.readable
+                ? null
+                : () => openJournalEditor(
+                    context,
+                    session,
+                    entry: existing,
+                    occurrenceId: occurrenceId,
+                    hint: hint,
+                  ),
+          ),
+          Text(
+            l10n.artifactOptional,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
   }
 }

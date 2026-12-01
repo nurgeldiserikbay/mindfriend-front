@@ -6,6 +6,8 @@ import '../../core/engine/weekly_review.dart';
 import '../../data/review_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/empty_state.dart';
+import '../journal/journal_screen.dart';
+import 'observation_section.dart';
 import 'review_labels.dart';
 
 /// U09 Progress with U08 check-in and U10 weekly review.
@@ -20,10 +22,23 @@ class ProgressScreen extends StatelessWidget {
     final session = SessionScope.maybeOf(context);
     final reviews = session?.reviews;
     final enrollment = session?.programs?.currentEnrollment();
+    final journalButton = session?.journal == null
+        ? null
+        : _JournalEntryPoint(session: session!);
     if (session == null || reviews == null || enrollment == null) {
-      return EmptyState(
+      final empty = EmptyState(
         title: l10n.progressNoDataTitle,
         body: l10n.progressNoDataBody,
+      );
+      if (journalButton == null) return empty;
+      return Column(
+        children: [
+          Expanded(child: empty),
+          Padding(
+            padding: const EdgeInsets.all(AppTheme.spacing * 2),
+            child: journalButton,
+          ),
+        ],
       );
     }
     final today = session.today;
@@ -100,7 +115,43 @@ class ProgressScreen extends StatelessWidget {
               ],
             ),
           ),
+        if (programObservationMetrics[enrollment.programId] case final metric?)
+          _Section(
+            title: l10n.observationTitle,
+            child: ObservationSection(
+              session: session,
+              enrollment: enrollment,
+              metric: metric,
+            ),
+          ),
+        ?journalButton,
       ],
+    );
+  }
+}
+
+class _JournalEntryPoint extends StatelessWidget {
+  const _JournalEntryPoint({required this.session});
+
+  final AppSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Card(
+      child: ListTile(
+        key: const Key('open-journal'),
+        leading: const Icon(Icons.book_outlined),
+        title: Text(l10n.journalTitle),
+        subtitle: Text(l10n.journalEntrySubtitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                SessionScope(session: session, child: const JournalScreen()),
+          ),
+        ),
+      ),
     );
   }
 }

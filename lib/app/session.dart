@@ -4,6 +4,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../core/catalog/catalog.dart';
 import '../core/time/local_date.dart';
 import '../core/time/zoned_time.dart';
+import '../data/journal/journal_repository.dart';
 import '../data/program_repository.dart';
 import '../data/review_repository.dart';
 import '../data/settings_repository.dart';
@@ -51,6 +52,11 @@ class AppSession extends ChangeNotifier {
 
   /// Check-ins, progress and weekly review; available with [programs].
   ReviewRepository? get reviews => _reviews;
+
+  JournalRepository? _journal;
+
+  /// Encrypted journal and task artifacts; locked when its key is missing.
+  JournalRepository? get journal => _journal;
 
   /// Local date "today" in the enrollment zone (or device zone).
   LocalDate get today {
@@ -104,6 +110,7 @@ class AppSession extends ChangeNotifier {
     _database = null;
     _programs = null;
     _reviews = null;
+    _journal = null;
     settings.detach();
   }
 
@@ -117,6 +124,11 @@ class AppSession extends ChangeNotifier {
       publicBuild: publicBuild,
     )..installCatalog();
     _reviews = ReviewRepository(database.db, programs: _programs!, now: now);
+    _journal = JournalRepository(
+      database.db,
+      key: database.journalKey,
+      now: now,
+    );
     _set(SessionStatus.ready);
   }
 
