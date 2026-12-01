@@ -21,6 +21,33 @@ const String _appTablesV1 = r'''
 CREATE TABLE app_setting(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at INTEGER NOT NULL);
 ''';
 
+/// Plan settings the engine needs (doc 23 inputs: stage, cap 0..3,
+/// availability, quiet hours, baseline start). Not in the shared contract yet;
+/// tracked as a contract gap for doc 36.
+const String _planTablesV2 = r'''
+CREATE TABLE enrollment_plan(
+  enrollment_id TEXT PRIMARY KEY REFERENCES enrollment(id),
+  stage TEXT NOT NULL CHECK(stage IN ('selection','practice','consolidation','maintenance')),
+  task_cap INTEGER NOT NULL CHECK(task_cap BETWEEN 0 AND 3),
+  available_start INTEGER NOT NULL CHECK(available_start BETWEEN 0 AND 1439),
+  available_end INTEGER NOT NULL CHECK(available_end BETWEEN 1 AND 1440 AND available_end > available_start),
+  quiet_start INTEGER NOT NULL CHECK(quiet_start BETWEEN 0 AND 1439),
+  quiet_end INTEGER NOT NULL CHECK(quiet_end BETWEEN 0 AND 1439),
+  start_local_date TEXT NOT NULL,
+  baseline_start_local_date TEXT,
+  revision INTEGER NOT NULL CHECK(revision > 0)
+);
+CREATE TABLE enrollment_transition(
+  id TEXT PRIMARY KEY,
+  enrollment_id TEXT NOT NULL REFERENCES enrollment(id),
+  kind TEXT NOT NULL,
+  from_value TEXT,
+  to_value TEXT NOT NULL,
+  occurred_at INTEGER NOT NULL
+);
+CREATE INDEX occurrence_enrollment_date ON task_occurrence(enrollment_id, local_date);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -28,6 +55,7 @@ final List<Migration> appMigrations = List.unmodifiable([
     'reference schema + app settings',
     '$schemaV1ReferenceSql\n$_appTablesV1',
   ),
+  const Migration(2, 'enrollment plan and transitions', _planTablesV2),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;

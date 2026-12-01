@@ -11,6 +11,7 @@ import 'package:mindfriend/data/workspace/key_store.dart';
 import 'package:mindfriend/features/onboarding/onboarding_flow.dart';
 import 'package:mindfriend/features/storage/storage_problem_screen.dart';
 
+import '../core/fixtures.dart';
 import '../data/db_test_utils.dart';
 
 Future<AppSession> _pumpSession(
@@ -18,6 +19,7 @@ Future<AppSession> _pumpSession(
   required Directory dir,
   required InMemoryKeyStore keys,
 }) async {
+  location('Asia/Almaty'); // initialise tz data
   tester.view.physicalSize =
       const Size(360, 740) * tester.view.devicePixelRatio;
   addTearDown(tester.view.resetPhysicalSize);
@@ -25,6 +27,8 @@ Future<AppSession> _pumpSession(
   final session = AppSession(
     manager: testManager(dir: dir, keys: keys),
     settings: settings,
+    catalog: loadCatalog(),
+    timezoneName: 'Asia/Almaty',
     now: () => 1764590400000,
   );
   addTearDown(session.close);

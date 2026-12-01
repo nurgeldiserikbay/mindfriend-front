@@ -53,5 +53,69 @@
   "storageMissingTitle": "Локальные данные не найдены",
   "storageMissingBody": "Файл с данными не найден. Новый профиль автоматически не создаётся: вы можете начать заново сами.",
   "storageStartNew": "Начать заново",
-  "storageRetry": "Повторить"
+  "storageRetry": "Повторить",
+  "programsChooseTitle": "Выберите программу",
+  "programsChooseBody": "Одна программа за раз. Задания необязательные, их можно пропускать без последствий.",
+  "programGoal": "Цель",
+  "programMetrics": "Что можно отслеживать",
+  "programLoad": "Нагрузка",
+  "programLoadValue": "Обычно одна карточка в день на 2–10 минут. Лимит можно уменьшить до нуля.",
+  "programStop": "Когда остановиться",
+  "draftBadge": "Черновик без клинической проверки",
+  "programChoose": "Выбрать эту программу",
+  "contentRussianOnly": "Тексты программ пока только на русском.",
+  "baselineTitle": "Наблюдение перед началом",
+  "baselineBody": "Можно неделю просто отмечать, как проходят дни, без заданий. Это поможет потом сравнить. Этот шаг можно пропустить.",
+  "baselineStart": "Начать с наблюдения (7 дней)",
+  "baselineSkip": "Пропустить и начать задания",
+  "holdBlocksEnroll": "Сейчас действует пауза безопасности. Новую программу можно выбрать после её снятия.",
+  "currentProgram": "Текущая программа",
+  "stateBaseline": "Наблюдение",
+  "stateActive": "Активна",
+  "stateMaintenance": "Поддержание",
+  "statePaused": "На паузе",
+  "stageSelection": "Этап: выбор",
+  "stagePractice": "Этап: практика",
+  "stageConsolidation": "Этап: закрепление",
+  "stageMaintenance": "Этап: поддержание",
+  "baselineDay": "День наблюдения {day} из {total}",
+  "@baselineDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "startTasks": "Начать задания",
+  "nextStageTitle": "Этап пройден",
+  "nextStageBody": "Можно перейти к следующему этапу, когда будет удобно. Пока вы не перейдёте, новые карточки не появятся.",
+  "nextStageAccept": "Перейти к следующему этапу",
+  "exhaustedTitle": "Все карточки программы пройдены",
+  "exhaustedBody": "Новых карточек больше не будет. Можно повторить любую карточку или завершить программу.",
+  "todayBaselineTitle": "Идёт наблюдение",
+  "todayBaselineBody": "Заданий нет. Когда будете готовы, начните задания на вкладке «Программы».",
+  "todayNoProgramBody": "Программа не выбрана. Выбрать её можно на вкладке «Программы», когда будет удобно.",
+  "taskUnscheduled": "Без времени",
+  "taskStatusPlanned": "Запланировано",
+  "taskStatusInProgress": "Выполняется",
+  "taskStatusDone": "Отмечено",
+  "taskStatusSkipped": "Пропущено",
+  "taskStatusCancelled": "Отменено",
+  "exerciseDuration": "{min}–{max} мин",
+  "@exerciseDuration": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "exerciseInstruction": "Что сделать",
+  "exerciseArtifact": "Что можно отметить",
+  "exerciseOptional": "Это необязательно. Можно остановиться в любой момент."
 }

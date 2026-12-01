@@ -2,11 +2,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:timezone/data/latest_all.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
 
 import 'app/app.dart';
+import 'app/build_config.dart';
 import 'app/session.dart';
 import 'app/settings_controller.dart';
+import 'core/catalog/catalog.dart';
 import 'data/workspace/key_store.dart';
 import 'data/workspace/workspace_manager.dart';
 import 'data/workspace/workspace_registry.dart';
@@ -16,8 +22,15 @@ Future<void> main() async {
   // Application support dir is excluded from backups via android:allowBackup
   // and iOS backup flags (doc 28, NFR08).
   final support = await getApplicationSupportDirectory();
+  tzdata.initializeTimeZones();
+  final catalog = ContentPackage.parse(
+    await rootBundle.loadString('assets/content/catalog-0.1.0.ru.json'),
+  );
   final settings = SettingsController();
   final session = AppSession(
+    catalog: catalog,
+    timezoneName: await _deviceTimezone(),
+    publicBuild: BuildConfig.isPublicBuild,
     manager: WorkspaceManager(
       registry: WorkspaceRegistry(Directory('${support.path}/workspaces')),
       keyStore: SecureKeyStore(),
@@ -26,4 +39,15 @@ Future<void> main() async {
   );
   runApp(MindFriendApp(settings: settings, session: session));
   unawaited(session.start());
+}
+
+Future<String> _deviceTimezone() async {
+  try {
+    final info = await FlutterTimezone.getLocalTimezone();
+    tz.getLocation(info.identifier);
+    return info.identifier;
+  } catch (_) {
+    // Unknown zone: schedule in UTC rather than guess (doc 23 Time).
+    return 'UTC';
+  }
 }

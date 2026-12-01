@@ -27,7 +27,7 @@ class MindFriendApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsScope(
+    final app = SettingsScope(
       controller: settings,
       child: ListenableBuilder(
         listenable: settings,
@@ -56,6 +56,7 @@ class MindFriendApp extends StatelessWidget {
         ),
       ),
     );
+    return session == null ? app : SessionScope(session: session!, child: app);
   }
 }
 

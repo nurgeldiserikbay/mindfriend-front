@@ -53,5 +53,69 @@
   "storageMissingTitle": "Жергілікті деректер табылмады",
   "storageMissingBody": "Деректер файлы табылмады. Жаңа профиль автоматты түрде жасалмайды: қайта бастауды өзіңіз таңдай аласыз.",
   "storageStartNew": "Қайта бастау",
-  "storageRetry": "Қайталау"
+  "storageRetry": "Қайталау",
+  "programsChooseTitle": "Бағдарламаны таңдаңыз",
+  "programsChooseBody": "Бір уақытта бір бағдарлама. Тапсырмалар міндетті емес, оларды салдарсыз өткізіп жіберуге болады.",
+  "programGoal": "Мақсат",
+  "programMetrics": "Нені бақылауға болады",
+  "programLoad": "Жүктеме",
+  "programLoadValue": "Әдетте күніне 2–10 минуттық бір карточка. Шекті нөлге дейін азайтуға болады.",
+  "programStop": "Қашан тоқтау керек",
+  "draftBadge": "Клиникалық тексеруден өтпеген жоба",
+  "programChoose": "Осы бағдарламаны таңдау",
+  "contentRussianOnly": "Бағдарлама мәтіндері әзірге тек орыс тілінде.",
+  "baselineTitle": "Бастар алдындағы бақылау",
+  "baselineBody": "Бір апта бойы тапсырмасыз күндеріңіздің қалай өтетінін белгілеп отыруға болады. Бұл кейін салыстыруға көмектеседі. Бұл қадамды өткізіп жіберуге болады.",
+  "baselineStart": "Бақылаудан бастау (7 күн)",
+  "baselineSkip": "Өткізіп, тапсырмаларды бастау",
+  "holdBlocksEnroll": "Қазір қауіпсіздік үзілісі қосулы. Жаңа бағдарламаны ол алынғаннан кейін таңдауға болады.",
+  "currentProgram": "Ағымдағы бағдарлама",
+  "stateBaseline": "Бақылау",
+  "stateActive": "Белсенді",
+  "stateMaintenance": "Қолдау",
+  "statePaused": "Үзілісте",
+  "stageSelection": "Кезең: таңдау",
+  "stagePractice": "Кезең: тәжірибе",
+  "stageConsolidation": "Кезең: бекіту",
+  "stageMaintenance": "Кезең: қолдау",
+  "baselineDay": "Бақылау күні: {day} / {total}",
+  "@baselineDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "startTasks": "Тапсырмаларды бастау",
+  "nextStageTitle": "Кезең аяқталды",
+  "nextStageBody": "Келесі кезеңге ыңғайлы кезде өтуге болады. Өтпейінше жаңа карточкалар пайда болмайды.",
+  "nextStageAccept": "Келесі кезеңге өту",
+  "exhaustedTitle": "Бағдарламаның барлық карточкасы өтілді",
+  "exhaustedBody": "Жаңа карточкалар болмайды. Кез келген карточканы қайталауға немесе бағдарламаны аяқтауға болады.",
+  "todayBaselineTitle": "Бақылау жүріп жатыр",
+  "todayBaselineBody": "Тапсырма жоқ. Дайын болғанда «Бағдарламалар» бөлімінде тапсырмаларды бастаңыз.",
+  "todayNoProgramBody": "Бағдарлама таңдалмаған. Оны ыңғайлы кезде «Бағдарламалар» бөлімінде таңдауға болады.",
+  "taskUnscheduled": "Уақыты белгіленбеген",
+  "taskStatusPlanned": "Жоспарланған",
+  "taskStatusInProgress": "Орындалуда",
+  "taskStatusDone": "Белгіленді",
+  "taskStatusSkipped": "Өткізілді",
+  "taskStatusCancelled": "Болдырылмады",
+  "exerciseDuration": "{min}–{max} мин",
+  "@exerciseDuration": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "exerciseInstruction": "Не істеу керек",
+  "exerciseArtifact": "Нені белгілеуге болады",
+  "exerciseOptional": "Бұл міндетті емес. Кез келген уақытта тоқтауға болады."
 }
