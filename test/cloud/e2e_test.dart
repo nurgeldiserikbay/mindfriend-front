@@ -40,7 +40,7 @@ Future<CloudSession> signIn(String email) async {
     deviceId: device,
     idempotencyKey: CloudApi.newKey(),
   );
-  var outcome = await auth.verify(
+  final outcome = await auth.verify(
     challengeId: challenge,
     code: lastCode(email),
     deviceId: device,
@@ -82,7 +82,7 @@ void main() {
     final s = await signIn(email);
     final first = (await store.read('ws'))!.refreshToken;
     final sessions = await s.send('GET', '/v1/me/sessions');
-    expect(sessions.data, isA<List>());
+    expect(sessions.data, isA<List<Object?>>());
     // Force a refresh: a fresh session from stored credentials only.
     final again = CloudSession(
       api: api,
