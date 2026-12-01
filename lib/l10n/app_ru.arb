@@ -152,5 +152,57 @@
   "completeConfirmBody": "Программа будет отмечена как завершённая. История сохранится.",
   "repeatCard": "Повторить карточку",
   "repeatRejected": "Сегодня лимит заданий уже достигнут. Можно повторить завтра или увеличить лимит.",
-  "holdResumeBlocked": "Пока действует пауза безопасности, возобновить программу нельзя."
+  "holdResumeBlocked": "Пока действует пауза безопасности, возобновить программу нельзя.",
+  "progressCompletionTitle": "Выполнение",
+  "progressCompletionNone": "Пока нет завершённых заданий. Это не ноль: данных просто ещё нет.",
+  "progressCompletion": "Выполнено {done} из {ended} завершённых заданий. Отменённые и будущие не учитываются.",
+  "@progressCompletion": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "ended": {
+        "type": "int"
+      }
+    }
+  },
+  "checkInTitle": "Отметка за сегодня",
+  "checkInUnanswered": "Без ответа. Можно пропустить.",
+  "scaleAnchors": "0 — совсем нет, 4 — очень сильно",
+  "measurePerceivedBurden": "Насколько тяжело было выполнять задания на этой неделе?",
+  "measureWellbeingChange": "Как изменилось самочувствие за неделю? 0 — заметно хуже, 2 — без изменений, 4 — заметно лучше.",
+  "measurePerceivedControl": "Насколько вы сегодня управляли временем в приложениях?",
+  "measurePerceivedDifficulty": "Насколько трудно было сегодня начать дело?",
+  "measurePerceivedFatigue": "Насколько вы сегодня устали?",
+  "measurePerceivedRest": "Насколько вы сегодня отдохнули?",
+  "measurePerceivedTension": "Насколько сильным было сегодня напряжение?",
+  "reviewTitle": "Обзор недели",
+  "reviewIntro": "Два необязательных вопроса. Если пропустить, план не изменится.",
+  "reviewPropose": "Посмотреть предложение",
+  "proposalTitle": "Предложение на следующую неделю",
+  "proposalKeep": "Оставить план как есть.",
+  "proposalReduceCap": "Уменьшить число карточек в день до {cap}.",
+  "@proposalReduceCap": {
+    "placeholders": {
+      "cap": {
+        "type": "int"
+      }
+    }
+  },
+  "proposalPause": "Поставить программу на паузу.",
+  "proposalAdvance": "Перейти к следующему этапу программы.",
+  "proposalAccept": "Принять",
+  "proposalOk": "Понятно",
+  "proposalReject": "Оставить как есть",
+  "proposalStale": "План уже изменился, поэтому предложение устарело. Ничего не поменялось.",
+  "proposalHold": "Пока действует пауза безопасности, план не меняется.",
+  "reasonSafetyHold": "Действует пауза безопасности.",
+  "reasonHighBurden": "Вы отметили, что задания даются тяжело.",
+  "reasonWorseWellbeing": "Вы отметили, что самочувствие ухудшилось.",
+  "reasonUserEasier": "Вы попросили сделать полегче.",
+  "reasonUnknownInput": "Ответов нет, поэтому план не усложняется.",
+  "reasonLowCoverage": "Данных пока мало, поэтому план не меняется.",
+  "reasonUserRepeat": "Вы выбрали повторение.",
+  "reasonStageReady": "Все карточки этого этапа уже были предложены.",
+  "reasonKeep": "Всё идёт по плану."
 }

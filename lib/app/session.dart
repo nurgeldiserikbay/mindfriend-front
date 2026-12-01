@@ -5,6 +5,7 @@ import '../core/catalog/catalog.dart';
 import '../core/time/local_date.dart';
 import '../core/time/zoned_time.dart';
 import '../data/program_repository.dart';
+import '../data/review_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/workspace/workspace_manager.dart';
 import 'settings_controller.dart';
@@ -45,6 +46,11 @@ class AppSession extends ChangeNotifier {
 
   /// Available once a workspace is open.
   ProgramRepository? get programs => _programs;
+
+  ReviewRepository? _reviews;
+
+  /// Check-ins, progress and weekly review; available with [programs].
+  ReviewRepository? get reviews => _reviews;
 
   /// Local date "today" in the enrollment zone (or device zone).
   LocalDate get today {
@@ -97,6 +103,7 @@ class AppSession extends ChangeNotifier {
     manager.close();
     _database = null;
     _programs = null;
+    _reviews = null;
     settings.detach();
   }
 
@@ -109,6 +116,7 @@ class AppSession extends ChangeNotifier {
       now: now,
       publicBuild: publicBuild,
     )..installCatalog();
+    _reviews = ReviewRepository(database.db, programs: _programs!, now: now);
     _set(SessionStatus.ready);
   }
 
