@@ -13,6 +13,11 @@ dependencies:
     sdk: flutter
   material_ui: ^1.1.0
   intl: any
+  sqlite3: ^3.9.2
+  flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.6
+  uuid: ^4.6.0
+  crypto: ^3.0.8
 
 dev_dependencies:
   flutter_test:
@@ -22,3 +27,10 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+
+# ADR-24 (proposed): encrypted SQLite via SQLite3MultipleCiphers bundled by
+# package:sqlite3 build hooks. Same binary family on host tests and devices.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc
