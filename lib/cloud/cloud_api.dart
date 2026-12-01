@@ -27,11 +27,14 @@ class CloudError implements Exception {
 }
 
 class CloudResponse {
-  const CloudResponse(this.status, this.data, this.headers);
+  const CloudResponse(this.status, this.data, this.headers, {this.bytes});
 
   final int status;
   final Object? data;
   final Map<String, String> headers;
+
+  /// Raw body of a non-JSON success (the export archive).
+  final List<int>? bytes;
 
   Map<String, Object?> get map => (data as Map).cast<String, Object?>();
 }
@@ -79,6 +82,12 @@ class CloudApi {
       throw const CloudError(0, 'timeout');
     } on http.ClientException {
       throw const CloudError(0, 'network');
+    }
+    final binary =
+        res.statusCode == 200 &&
+        (res.headers['content-type'] ?? '').startsWith('application/zip');
+    if (binary) {
+      return CloudResponse(200, null, res.headers, bytes: res.bodyBytes);
     }
     Object? json;
     if (res.bodyBytes.isNotEmpty) {

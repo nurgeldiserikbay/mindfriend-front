@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:mindfriend/cloud/credentials.dart';
 import 'package:mindfriend/data/settings_repository.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
+import 'package:mindfriend/features/account/cloud_data_section.dart';
 import 'package:mindfriend/features/settings/settings_screen.dart';
 
 import '../cloud/fake_cloud.dart';
@@ -25,6 +27,14 @@ Future<void> _openAccount(WidgetTester tester) async {
 }
 
 Future<void> _tap(WidgetTester tester, Finder f) async {
+  if (f.evaluate().isEmpty) {
+    // Below the fold of a lazy list (account screen).
+    await tester.scrollUntilVisible(
+      f,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+  }
   await tester.ensureVisible(f);
   await tester.pumpAndSettle();
   await tester.tap(f);
@@ -359,5 +369,134 @@ void main() {
     // Arrived through sync into the account workspace; nothing left to offer.
     expect(session.database!.db.select('SELECT * FROM check_in'), hasLength(1));
     expect(find.byKey(const Key('import-open')), findsNothing);
+  });
+
+  testWidgets('cloud export: recent sign-in by code, then one download', (
+    tester,
+  ) async {
+    final cloud = _cloud();
+    const job = '00000000-0000-4000-8000-0000000000f1';
+    var recent = false;
+    var status = 'pending';
+    cloud.routes['POST /v1/me/export'] = (_) => recent
+        ? json(200, {
+            'data': {'id': job, 'status': 'pending'},
+          })
+        : error(403, 'recent_auth_required');
+    cloud.routes['GET /v1/me/export/$job'] = (_) => json(200, {
+      'data': {'id': job, 'status': status},
+    });
+    cloud.routes['POST /v1/me/export/$job/download'] = (_) => json(200, {
+      'data': {'downloadToken': 't' * 43, 'expiresAt': '2026-12-01T05:10:00Z'},
+    });
+    cloud.routes['POST /v1/me/export/$job/redeem'] = (_) => http.Response.bytes(
+      [80, 75, 5, 6],
+      200,
+      headers: {'content-type': 'application/zip'},
+    );
+    final saved = <String, List<int>>{};
+    CloudDataSection.sinkOverride = (name, bytes) async => saved[name] = bytes;
+    addTearDown(() => CloudDataSection.sinkOverride = null);
+    final session = await pumpSessionApp(
+      tester,
+      locale: const Locale('en'),
+      cloudApi: cloud.api,
+    );
+    await _signIn(tester);
+    await _openAccount(tester);
+    final firstRefresh = await tester.runAsync(
+      () => session.credentials!.read(session.database!.workspaceId),
+    );
+
+    // The server wants a fresh sign-in: a code again, then the same request.
+    cloud.routes['POST /v1/auth/verify'] = (_) {
+      recent = true;
+      return json(201, tokens(refresh: 'refresh-2-${'y' * 32}'));
+    };
+    await _tap(tester, find.byKey(const Key('cloud-export')));
+    expect(find.byKey(const Key('reauth-email')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('reauth-email')),
+      'person@example.test',
+    );
+    await _tap(tester, find.byKey(const Key('reauth-send')));
+    await tester.enterText(find.byKey(const Key('reauth-code')), '654321');
+    await _tap(tester, find.byKey(const Key('reauth-verify')));
+    expect(cloud.to('/v1/me/export'), hasLength(2));
+    expect(
+      cloud
+          .to('/v1/me/export')
+          .map((c) => c.headers['idempotency-key'])
+          .toSet(),
+      hasLength(1),
+      reason: 'same intent, same key',
+    );
+    final refreshed = await tester.runAsync(
+      () => session.credentials!.read(session.database!.workspaceId),
+    );
+    expect(refreshed!.refreshToken, isNot(firstRefresh!.refreshToken));
+    expect(
+      cloud.to('/v1/auth/logout'),
+      hasLength(1),
+      reason: 'the old session is ended',
+    );
+    expect(find.text('The export is being prepared.'), findsOneWidget);
+
+    await _tap(tester, find.byKey(const Key('cloud-export-check')));
+    expect(find.byKey(const Key('cloud-export-download')), findsNothing);
+    status = 'completed';
+    await _tap(tester, find.byKey(const Key('cloud-export-check')));
+    await _tap(tester, find.byKey(const Key('cloud-export-download')));
+    expect(saved.values.single, [80, 75, 5, 6]);
+    expect(saved.keys.single, startsWith('mindfriend-cloud-export-'));
+    expect(cloud.to('/v1/me/export/$job/redeem').single.body, {
+      'downloadToken': 't' * 43,
+    });
+    expect(find.text('The export was downloaded.'), findsOneWidget);
+  });
+
+  testWidgets('account deletion: typed confirmation, then back to guest', (
+    tester,
+  ) async {
+    final cloud = _cloud();
+    cloud.routes['DELETE /v1/me'] = (_) => json(200, {
+      'data': {
+        'id': '00000000-0000-4000-8000-0000000000f2',
+        'status': 'pending',
+      },
+    });
+    final session = await pumpSessionApp(
+      tester,
+      locale: const Locale('en'),
+      cloudApi: cloud.api,
+    );
+    final guest = session.database!.workspaceId;
+    await _signIn(tester);
+    await _openAccount(tester);
+    final account = session.database!.workspaceId;
+    await _tap(tester, find.byKey(const Key('account-delete')));
+    FilledButton confirm() => tester.widget<FilledButton>(
+      find.byKey(const Key('account-delete-confirm')),
+    );
+    expect(confirm().onPressed, isNull);
+    await tester.enterText(
+      find.byKey(const Key('account-delete-word')),
+      'delete',
+    );
+    await tester.pumpAndSettle();
+    expect(confirm().onPressed, isNotNull);
+    await _tap(tester, find.byKey(const Key('account-delete-confirm')));
+    expect(cloud.to('/v1/me').single.method, 'DELETE');
+    expect(session.database!.workspaceId, guest);
+    expect(
+      await tester.runAsync(() => session.credentials!.read(account)),
+      isNull,
+    );
+    final kept = await tester.runAsync(() => session.manager.registry.load());
+    expect(
+      kept!.workspaces.map((w) => w.id),
+      contains(account),
+      reason: 'local copy kept unless chosen',
+    );
   });
 }

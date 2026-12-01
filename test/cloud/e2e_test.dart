@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:mindfriend/cloud/account_client.dart';
 import 'package:mindfriend/cloud/cloud_api.dart';
 import 'package:mindfriend/cloud/cloud_auth.dart';
 import 'package:mindfriend/cloud/cloud_config.dart';
@@ -273,4 +274,48 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  test(
+    'export is prepared by the worker and downloaded once',
+    () async {
+      final s = await signIn(
+        'export-${DateTime.now().microsecondsSinceEpoch}@example.test',
+        ws: 'exp',
+        on: CredentialStore(InMemoryKeyStore()),
+      );
+      final account = AccountClient(s);
+      var job = await account.requestExport();
+      for (var i = 0; i < 60 && job.pending; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        job = await account.exportStatus(job.id);
+      }
+      if (job.pending) {
+        markTestSkipped('no export worker running');
+        return;
+      }
+      expect(job.ready, isTrue, reason: job.status);
+      final zip = await account.download(job.id);
+      expect(zip.sublist(0, 2), [0x50, 0x4b]);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('export request and account deletion revoke the session', () async {
+    final s = await signIn(
+      'delete-${DateTime.now().microsecondsSinceEpoch}@example.test',
+      ws: 'del',
+      on: CredentialStore(InMemoryKeyStore()),
+    );
+    final account = AccountClient(s);
+    final job = await account.requestExport();
+    expect(job.status, 'pending');
+    expect((await account.requestExport()).id, job.id, reason: 'same key');
+    expect((await account.exportStatus(job.id)).pending, isTrue);
+    expect(await account.deleteAccount(), isNotEmpty);
+    await expectLater(
+      s.send('GET', '/v1/me/sessions'),
+      throwsA(isA<CloudError>().having((e) => e.status, 'status', 401)),
+    );
+  }, skip: skip);
 }

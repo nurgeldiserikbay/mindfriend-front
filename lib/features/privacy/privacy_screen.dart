@@ -22,8 +22,8 @@ Future<void> shareExportFile(String fileName, String json) async {
   await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
 }
 
-/// U17 Privacy (local part). Cloud consents, cloud export and account
-/// deletion arrive with S4; until then nothing leaves the device.
+/// U17 Privacy (local part). Cloud export and account deletion live on the
+/// account screen; nothing here leaves the device.
 class PrivacyScreen extends StatelessWidget {
   const PrivacyScreen({super.key, this.sink = shareExportFile});
 

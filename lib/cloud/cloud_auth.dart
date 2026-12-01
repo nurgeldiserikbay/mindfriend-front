@@ -237,6 +237,31 @@ class CloudSession {
     await _forget();
   }
 
+  /// Fresh sign-in by code for the same account (recent authentication
+  /// for export, deletion and session revocation, doc 27). The previous
+  /// server session is ended when reachable.
+  Future<void> reauthenticated(TokenGrant grant) async {
+    final current = await store.read(workspaceId);
+    if (current != null && current.accountId != grant.credentials.accountId) {
+      throw const CloudError(403, 'different_account');
+    }
+    try {
+      if (!_signedOut) {
+        await send(
+          'POST',
+          '/v1/auth/logout',
+          idempotencyKey: CloudApi.newKey(),
+        );
+      }
+    } on CloudError {
+      // The old session expires on its own.
+    }
+    await store.write(workspaceId, grant.credentials);
+    _signedOut = false;
+    _access = grant.accessToken;
+    _accessExpiresAt = grant.accessExpiresAt;
+  }
+
   Future<void> _forget() async {
     _signedOut = true;
     _access = null;

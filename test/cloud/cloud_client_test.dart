@@ -318,4 +318,49 @@ void main() {
     expect(a, matches(RegExp(r'^[0-9a-f-]{36}$')));
     expect(await store.deviceId(), a);
   });
+
+  test('re-authentication must stay on the same account', () async {
+    final cloud = FakeCloud({
+      'POST /v1/auth/logout': (_) => json(200, {
+        'data': {'ok': true},
+      }),
+    });
+    final store = CredentialStore(InMemoryKeyStore());
+    final first = TokenGrant.parse(
+      tokens()['data']! as Map<String, Object?>,
+      DateTime.utc(2026, 12, 1, 5),
+    );
+    await store.write('ws', first.credentials);
+    final session = CloudSession(
+      api: cloud.api,
+      store: store,
+      workspaceId: 'ws',
+      deviceId: '00000000-0000-4000-8000-0000000000d1',
+      clock: () => DateTime.utc(2026, 12, 1, 5),
+      initial: first,
+    );
+    final other = TokenGrant.parse(
+      tokens(account: '00000000-0000-4000-8000-00000000a002')['data']!
+          as Map<String, Object?>,
+      DateTime.utc(2026, 12, 1, 5),
+    );
+    await expectLater(
+      session.reauthenticated(other),
+      throwsA(
+        isA<CloudError>().having((e) => e.code, 'code', 'different_account'),
+      ),
+    );
+    expect(
+      (await store.read('ws'))!.refreshToken,
+      first.credentials.refreshToken,
+    );
+    final same = TokenGrant.parse(
+      tokens(refresh: 'refresh-2-${'z' * 32}')['data']! as Map<String, Object?>,
+      DateTime.utc(2026, 12, 1, 5),
+    );
+    await session.reauthenticated(same);
+    expect(cloud.to('/v1/auth/logout'), hasLength(1));
+    expect((await store.read('ws'))!.refreshToken, startsWith('refresh-2-'));
+    expect(await session.accessToken(), same.accessToken);
+  });
 }

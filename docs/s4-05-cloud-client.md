@@ -114,3 +114,28 @@ Tests: `test/cloud/guest_import_test.dart`, the U19 widget test in
 `test/app/account_flow_test.dart`, and an e2e test (guest check-in
 imported, pulled by sync, not offered again), passed on 2026-12-01
 against a local back.
+
+## S4-05d: cloud export and account deletion
+
+- `lib/cloud/account_client.dart`: `requestExport` (one idempotency key
+  per intent, so a retry returns the same job), `exportStatus`,
+  `download` (one-time token issued and redeemed at once, never stored;
+  the archive arrives as bytes), `deleteAccount` (`DELETE /v1/me`).
+- Recent authentication: the server allows these only within 10 minutes of
+  a code sign-in and answers `recent_auth_required` otherwise. There is no
+  separate step-up endpoint, so the app asks for a new code
+  (`ReauthDialog`), checks that it is the same account
+  (`CloudSession.reauthenticated`), ends the previous server session and
+  repeats the action once. An address without an account stops at the
+  terms step; nothing is created.
+- UI (account screen, "Your cloud data"): request, check, download (share
+  sheet with a `.zip`); delete account with a typed confirmation word and
+  a separate choice to also delete this account's copy on the device.
+  After deletion the credential is removed and the guest workspace (or
+  onboarding) opens; guest data is never touched.
+
+Tests: widget tests for re-auth + export + download and for deletion;
+`cloud_client_test` (re-auth must keep the account); e2e on 2026-12-01
+against a local back with the worker: export prepared and downloaded
+(zip), export request replay, deletion revokes the session. The local
+back needs an initialised deletion ledger file (deployment step).
