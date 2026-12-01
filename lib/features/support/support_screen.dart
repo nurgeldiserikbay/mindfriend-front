@@ -1,9 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../../app/app.dart';
+import '../../app/session.dart';
 import '../../app/settings_controller.dart';
 import '../../app/theme.dart';
+import '../../core/safety/safety_resources.dart';
+import '../../data/safety_repository.dart';
 import '../../l10n/app_localizations.dart';
+import '../safety/hold_widgets.dart';
 
 /// App-bar entry to U15. Opening support is NOT a danger signal (doc 54):
 /// no hold, no telemetry (CR-07).
@@ -27,9 +33,10 @@ class SupportButton extends StatelessWidget {
 }
 
 /// U15 Quick support. Works offline, without account, subscription or AI.
-/// Verified contacts come from the bundled resource package (doc 55); until a
-/// package with approved entries exists only generic guidance is shown and no
-/// number is invented (CR-02, CR-03).
+/// Contacts come only from the bundled resource package (doc 55). Without
+/// entries for the chosen country, only generic guidance is shown and no
+/// number is invented (CR-02, CR-03). Viewing is never a danger signal; only
+/// the explicit "unsafe now" button is (SIG-A).
 class SupportScreen extends StatelessWidget {
   const SupportScreen({super.key});
 
@@ -37,8 +44,18 @@ class SupportScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final settings = SettingsScope.of(context);
+    final session = SessionScope.maybeOf(context);
     final theme = Theme.of(context);
     final country = settings.supportCountry;
+    final locale = Localizations.localeOf(context).languageCode;
+    final resources = session == null || country == null
+        ? const <SafetyResource>[]
+        : session.resources.forCountry(
+            country.name.toUpperCase(),
+            locale,
+            publicBuild: session.publicBuild,
+          );
+    final now = session?.now() ?? DateTime.now().millisecondsSinceEpoch;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.supportTitle)),
       body: SafeArea(
@@ -80,12 +97,19 @@ class SupportScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppTheme.spacing * 2),
-            Text(
-              country == null
-                  ? l10n.supportChooseCountryHint
-                  : l10n.supportNoVerifiedResources,
-              style: theme.textTheme.bodyLarge,
-            ),
+            if (resources.isEmpty)
+              Text(
+                country == null
+                    ? l10n.supportChooseCountryHint
+                    : l10n.supportNoVerifiedResources,
+                style: theme.textTheme.bodyLarge,
+              )
+            else
+              for (final r in resources) _ResourceTile(resource: r, now: now),
+            if (session?.safety != null) ...[
+              const SizedBox(height: AppTheme.spacing * 3),
+              _SignalSection(session: session!),
+            ],
             const SizedBox(height: AppTheme.spacing * 3),
             Text(l10n.supportNoMonitoring, style: theme.textTheme.bodyMedium),
             const SizedBox(height: AppTheme.spacing * 3),
@@ -96,6 +120,72 @@ class SupportScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ResourceTile extends StatelessWidget {
+  const _ResourceTile({required this.resource, required this.now});
+
+  final SafetyResource resource;
+  final int now;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final r = resource;
+    final notes = [
+      ?r.hours,
+      if (r.review == ResourceReview.pending) l10n.resourceDraft,
+      if (r.expired(now)) l10n.resourceMaybeOutdated,
+    ];
+    final contact = r.contact;
+    return Card(
+      child: ListTile(
+        key: Key('resource-${r.id}'),
+        leading: Icon(
+          r.kind == ResourceKind.emergency
+              ? Icons.emergency_outlined
+              : r.kind == ResourceKind.guidance
+              ? Icons.info_outline
+              : Icons.phone_outlined,
+        ),
+        title: Text(contact == null ? r.label : '$contact · ${r.label}'),
+        subtitle: notes.isEmpty ? null : Text(notes.join(' · ')),
+        onTap: contact == null
+            ? null
+            : () => launchUrl(Uri(scheme: 'tel', path: contact)),
+      ),
+    );
+  }
+}
+
+/// SIG-A and hold status (doc 54). Activation is immediate, without
+/// questions; release is a separate dedicated screen (doc 45).
+class _SignalSection extends StatelessWidget {
+  const _SignalSection({required this.session});
+
+  final AppSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final hold = session.safety!.state;
+    if (hold.active) return const HoldStatusCard();
+    return OutlinedButton(
+      key: const Key('sig-a'),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.all(AppTheme.spacing * 2),
+      ),
+      onPressed: () {
+        session.safety!.activate(
+          operationId: session.safety!.newOperationId(),
+          source: DangerSignal.sigA,
+          today: session.today,
+        );
+        session.changed();
+      },
+      child: Text(l10n.signalUnsafeNow, textAlign: TextAlign.center),
     );
   }
 }

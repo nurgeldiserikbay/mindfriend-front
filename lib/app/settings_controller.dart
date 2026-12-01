@@ -17,6 +17,7 @@ class SettingsController extends ChangeNotifier {
 
   Locale? _locale;
   SupportCountry? _country;
+  bool _safetyQuestion = false;
   SettingsRepository? _repository;
 
   /// Binds to a workspace. Values chosen before the workspace existed are
@@ -25,6 +26,8 @@ class SettingsController extends ChangeNotifier {
     _repository = repository;
     final storedLocale = repository.get(SettingsRepository.keyLocale);
     final storedCountry = repository.get(SettingsRepository.keySupportCountry);
+    _safetyQuestion =
+        repository.get(SettingsRepository.keySafetyQuestion) == 'true';
     if (storedLocale == null && storedCountry == null) {
       _persist();
       return;
@@ -41,6 +44,7 @@ class SettingsController extends ChangeNotifier {
     _repository = null;
     _locale = null;
     _country = null;
+    _safetyQuestion = false;
     notifyListeners();
   }
 
@@ -54,6 +58,19 @@ class SettingsController extends ChangeNotifier {
   /// `null` follows the system locale.
   Locale? get locale => _locale;
   SupportCountry? get supportCountry => _country;
+
+  /// Off by default; only an explicit user choice enables SIG-B.
+  bool get safetyQuestion => _safetyQuestion;
+
+  void setSafetyQuestion(bool value) {
+    if (value == _safetyQuestion) return;
+    _safetyQuestion = value;
+    _repository?.set(
+      SettingsRepository.keySafetyQuestion,
+      value ? 'true' : null,
+    );
+    notifyListeners();
+  }
 
   void setLocale(Locale? value) {
     if (value != null && !supportedAppLocales.contains(value)) {

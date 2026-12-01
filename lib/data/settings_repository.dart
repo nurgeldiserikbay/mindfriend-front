@@ -10,6 +10,9 @@ class SettingsRepository {
   static const keyLocale = 'locale';
   static const keySupportCountry = 'support_country';
 
+  /// SIG-B opt-in: ask the safety question in the check-in (doc 54).
+  static const keySafetyQuestion = 'safety_question';
+
   /// BR-01: only the fact and time of adult confirmation; never a birth date.
   static const keyAdultConfirmedAt = 'adult_confirmed_at';
 

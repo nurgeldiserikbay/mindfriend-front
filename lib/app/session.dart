@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/catalog/catalog.dart';
+import '../core/safety/safety_resources.dart';
 import '../core/time/local_date.dart';
 import '../core/time/zoned_time.dart';
 import '../data/journal/journal_repository.dart';
 import '../data/program_repository.dart';
 import '../data/review_repository.dart';
+import '../data/safety_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/workspace/workspace_manager.dart';
 import 'settings_controller.dart';
@@ -29,6 +31,7 @@ class AppSession extends ChangeNotifier {
     required this.catalog,
     required this.timezoneName,
     this.publicBuild = false,
+    this.resources = SafetyResourcePackage.empty,
     int Function()? now,
   }) : now = now ?? (() => DateTime.now().toUtc().millisecondsSinceEpoch);
 
@@ -41,6 +44,9 @@ class AppSession extends ChangeNotifier {
   /// Device IANA zone used for new enrollments and "today" when no program.
   final String timezoneName;
   final bool publicBuild;
+
+  /// Bundled offline crisis resources (doc 55); usable before onboarding.
+  final SafetyResourcePackage resources;
   final int Function() now;
 
   ProgramRepository? _programs;
@@ -52,6 +58,11 @@ class AppSession extends ChangeNotifier {
 
   /// Check-ins, progress and weekly review; available with [programs].
   ReviewRepository? get reviews => _reviews;
+
+  SafetyRepository? _safety;
+
+  /// Local safety hold; available once a workspace is open.
+  SafetyRepository? get safety => _safety;
 
   JournalRepository? _journal;
 
@@ -111,6 +122,7 @@ class AppSession extends ChangeNotifier {
     _programs = null;
     _reviews = null;
     _journal = null;
+    _safety = null;
     settings.detach();
   }
 
@@ -124,6 +136,7 @@ class AppSession extends ChangeNotifier {
       publicBuild: publicBuild,
     )..installCatalog();
     _reviews = ReviewRepository(database.db, programs: _programs!, now: now);
+    _safety = SafetyRepository(database.db, programs: _programs!, now: now);
     _journal = JournalRepository(
       database.db,
       key: database.journalKey,

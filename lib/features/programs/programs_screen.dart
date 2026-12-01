@@ -6,6 +6,7 @@ import '../../core/catalog/catalog.dart';
 import '../../core/engine/scheduler.dart';
 import '../../data/program_repository.dart';
 import '../../l10n/app_localizations.dart';
+import '../safety/hold_widgets.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import 'program_detail_screen.dart';
@@ -70,6 +71,7 @@ class _Catalog extends StatelessWidget {
               child: Text(l10n.holdBlocksEnroll),
             ),
           ),
+          const HoldStatusCard(),
         ],
         const SizedBox(height: AppTheme.spacing * 2),
         for (final program in session.catalog.programs)
@@ -119,6 +121,10 @@ class _CurrentProgram extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(AppTheme.spacing * 2),
       children: [
+        if (repo.safetyHold) ...[
+          const HoldStatusCard(),
+          const SizedBox(height: AppTheme.spacing),
+        ],
         Text(l10n.currentProgram, style: theme.textTheme.titleMedium),
         const SizedBox(height: AppTheme.spacing),
         Semantics(

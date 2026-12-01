@@ -33,6 +33,15 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         const Divider(),
+        _SectionHeader(l10n.settingsSafety),
+        SwitchListTile(
+          key: const Key('safety-question-toggle'),
+          value: settings.safetyQuestion,
+          onChanged: settings.setSafetyQuestion,
+          title: Text(l10n.settingsSafetyQuestion),
+          subtitle: Text(l10n.settingsSafetyQuestionHint),
+        ),
+        const Divider(),
         _SectionHeader(l10n.settingsAbout),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing * 2),

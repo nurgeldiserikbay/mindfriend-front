@@ -21,6 +21,7 @@ dependencies:
   pointycastle: ^4.0.0
   timezone: ^0.11.2
   flutter_timezone: ^5.1.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -32,6 +33,7 @@ flutter:
   generate: true
   assets:
     - assets/content/
+    - assets/safety/
 
 # ADR-24 (proposed): encrypted SQLite via SQLite3MultipleCiphers bundled by
 # package:sqlite3 build hooks. Same binary family on host tests and devices.

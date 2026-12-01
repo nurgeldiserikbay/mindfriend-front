@@ -53,6 +53,18 @@ const String _pauseV3 = r'''
 ALTER TABLE enrollment_plan ADD COLUMN paused_from TEXT CHECK(paused_from IS NULL OR paused_from IN ('baseline','active','maintenance'));
 ''';
 
+/// Local safety hold operations (docs 45, 54): idempotency for activation
+/// and release, plus a minimal history. No narrative or free text is stored.
+const String _safetyV4 = r'''
+CREATE TABLE safety_operation(
+  operation_id TEXT PRIMARY KEY,
+  action TEXT NOT NULL CHECK(action IN ('activate','release')),
+  source TEXT CHECK(source IS NULL OR source IN ('sig_a','sig_b')),
+  hold_epoch INTEGER NOT NULL CHECK(hold_epoch >= 0),
+  occurred_at INTEGER NOT NULL
+);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -62,6 +74,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   ),
   const Migration(2, 'enrollment plan and transitions', _planTablesV2),
   const Migration(3, 'pause resume target', _pauseV3),
+  const Migration(4, 'safety hold operations', _safetyV4),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;
