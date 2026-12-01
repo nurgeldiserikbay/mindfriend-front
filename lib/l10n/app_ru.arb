@@ -118,6 +118,10 @@
   "exerciseInstruction": "Что сделать",
   "exerciseArtifact": "Что можно отметить",
   "exerciseOptional": "Это необязательно. Можно остановиться в любой момент.",
+  "contentRevokedNotice": "Это упражнение отозвано и больше недоступно. Запланированные задачи по нему отменены. Ваши записи сохранены.",
+  "@contentRevokedNotice": {
+    "description": "U06/UX18: shown instead of instructions when the pinned content package was revoked."
+  },
   "actionStart": "Начать",
   "actionDone": "Отметить выполненным",
   "actionSkip": "Пропустить",

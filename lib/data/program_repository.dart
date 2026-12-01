@@ -399,6 +399,12 @@ class ProgramRepository {
       OccurrenceView.fromRow(r),
   ];
 
+  /// U06/UX18: false once the pinned package is revoked or expired.
+  bool contentUsable(String enrollmentId) {
+    final e = enrollment(enrollmentId);
+    return e != null && _contentUsable(e);
+  }
+
   bool _contentUsable(EnrollmentView e) {
     final rows = _db.select(
       'SELECT expires_at, revoked FROM content_package WHERE program_id = ? AND version = ? AND locale = ?',

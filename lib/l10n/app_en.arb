@@ -118,6 +118,7 @@
   "exerciseInstruction": "What to do",
   "exerciseArtifact": "What you can note",
   "exerciseOptional": "This is optional. You can stop at any time.",
+  "contentRevokedNotice": "This exercise was withdrawn and is no longer available. Its planned tasks were cancelled. Your records are kept.",
   "actionStart": "Start",
   "actionDone": "Mark as done",
   "actionSkip": "Skip",

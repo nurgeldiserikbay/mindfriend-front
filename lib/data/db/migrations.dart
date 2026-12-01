@@ -80,6 +80,19 @@ CREATE TABLE rule_reminder_job(
 );
 ''';
 
+/// Last accepted signed catalog release (S5-02c): rollback protection.
+/// Gap C59: not in the shared SQLite draft.
+const String _catalogV6 = r'''
+CREATE TABLE catalog_state(
+  singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
+  sequence INTEGER NOT NULL CHECK(sequence > 0),
+  key_id TEXT NOT NULL,
+  issued_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  applied_at INTEGER NOT NULL
+);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -91,6 +104,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   const Migration(3, 'pause resume target', _pauseV3),
   const Migration(4, 'safety hold operations', _safetyV4),
   const Migration(5, 'restriction schedules', _restrictionsV5),
+  const Migration(6, 'signed catalog state', _catalogV6),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;
