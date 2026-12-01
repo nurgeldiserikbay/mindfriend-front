@@ -53,5 +53,69 @@
   "storageMissingTitle": "Local data not found",
   "storageMissingBody": "The data file was not found. A new profile is never created automatically; you can start over yourself.",
   "storageStartNew": "Start over",
-  "storageRetry": "Try again"
+  "storageRetry": "Try again",
+  "programsChooseTitle": "Choose a program",
+  "programsChooseBody": "One program at a time. Tasks are optional and can be skipped without consequences.",
+  "programGoal": "Goal",
+  "programMetrics": "What you can track",
+  "programLoad": "Load",
+  "programLoadValue": "Usually one card a day for 2–10 minutes. You can lower the limit to zero.",
+  "programStop": "When to stop",
+  "draftBadge": "Draft without clinical review",
+  "programChoose": "Choose this program",
+  "contentRussianOnly": "Program texts are available in Russian only for now.",
+  "baselineTitle": "Observation before you start",
+  "baselineBody": "You can spend a week just noting how your days go, without tasks. This helps compare later. You can skip this step.",
+  "baselineStart": "Start with observation (7 days)",
+  "baselineSkip": "Skip and start tasks",
+  "holdBlocksEnroll": "A safety pause is active. You can choose a new program after it is released.",
+  "currentProgram": "Current program",
+  "stateBaseline": "Observation",
+  "stateActive": "Active",
+  "stateMaintenance": "Maintenance",
+  "statePaused": "Paused",
+  "stageSelection": "Stage: choosing",
+  "stagePractice": "Stage: practice",
+  "stageConsolidation": "Stage: consolidation",
+  "stageMaintenance": "Stage: maintenance",
+  "baselineDay": "Observation day {day} of {total}",
+  "@baselineDay": {
+    "placeholders": {
+      "day": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "startTasks": "Start tasks",
+  "nextStageTitle": "Stage finished",
+  "nextStageBody": "You can move to the next stage whenever it suits you. New cards will not appear until you do.",
+  "nextStageAccept": "Go to the next stage",
+  "exhaustedTitle": "All program cards are done",
+  "exhaustedBody": "There will be no new cards. You can repeat any card or finish the program.",
+  "todayBaselineTitle": "Observation in progress",
+  "todayBaselineBody": "No tasks. When you are ready, start tasks in the Programs tab.",
+  "todayNoProgramBody": "No program selected. You can choose one in the Programs tab whenever it suits you.",
+  "taskUnscheduled": "No set time",
+  "taskStatusPlanned": "Planned",
+  "taskStatusInProgress": "In progress",
+  "taskStatusDone": "Marked done",
+  "taskStatusSkipped": "Skipped",
+  "taskStatusCancelled": "Cancelled",
+  "exerciseDuration": "{min}–{max} min",
+  "@exerciseDuration": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "exerciseInstruction": "What to do",
+  "exerciseArtifact": "What you can note",
+  "exerciseOptional": "This is optional. You can stop at any time."
 }

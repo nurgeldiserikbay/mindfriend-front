@@ -15,7 +15,9 @@ analyzer:
 
 linter:
   rules:
-    - prefer_final_locals
-    - avoid_print
-    - always_declare_return_types
-    - unawaited_futures
+    prefer_final_locals: true
+    avoid_print: true
+    always_declare_return_types: true
+    unawaited_futures: true
+    # dart format (tall style) splits long one-line ifs; braces add noise there.
+    curly_braces_in_flow_control_structures: false

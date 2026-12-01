@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:timezone/timezone.dart' as tz;
 
+import '../core/catalog/catalog.dart';
+import '../core/time/local_date.dart';
+import '../core/time/zoned_time.dart';
+import '../data/program_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/workspace/workspace_manager.dart';
 import 'settings_controller.dart';
@@ -19,12 +24,36 @@ class AppSession extends ChangeNotifier {
   AppSession({
     required this.manager,
     required this.settings,
+    required this.catalog,
+    required this.timezoneName,
+    this.publicBuild = false,
     int Function()? now,
   }) : now = now ?? (() => DateTime.now().toUtc().millisecondsSinceEpoch);
 
   final WorkspaceManager manager;
   final SettingsController settings;
+
+  /// Bundled content package (draft in development builds).
+  final ContentPackage catalog;
+
+  /// Device IANA zone used for new enrollments and "today" when no program.
+  final String timezoneName;
+  final bool publicBuild;
   final int Function() now;
+
+  ProgramRepository? _programs;
+
+  /// Available once a workspace is open.
+  ProgramRepository? get programs => _programs;
+
+  /// Local date "today" in the enrollment zone (or device zone).
+  LocalDate get today {
+    final zone = _programs?.currentEnrollment()?.timezone ?? timezoneName;
+    return localDateOf(tz.getLocation(zone), now());
+  }
+
+  /// Screens call this after a local mutation so dependants rebuild.
+  void changed() => notifyListeners();
 
   SessionStatus _status = SessionStatus.loading;
   LocalDatabase? _database;
@@ -67,12 +96,19 @@ class AppSession extends ChangeNotifier {
   void close() {
     manager.close();
     _database = null;
+    _programs = null;
     settings.detach();
   }
 
   void _attach(LocalDatabase database) {
     _database = database;
     settings.attach(SettingsRepository(database.db, now: now));
+    _programs = ProgramRepository(
+      database.db,
+      catalog: catalog,
+      now: now,
+      publicBuild: publicBuild,
+    )..installCatalog();
     _set(SessionStatus.ready);
   }
 
@@ -80,4 +116,16 @@ class AppSession extends ChangeNotifier {
     _status = status;
     notifyListeners();
   }
+}
+
+/// Exposes [AppSession] to screens. Absent in single-screen widget tests.
+class SessionScope extends InheritedNotifier<AppSession> {
+  const SessionScope({
+    super.key,
+    required AppSession session,
+    required super.child,
+  }) : super(notifier: session);
+
+  static AppSession? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SessionScope>()?.notifier;
 }

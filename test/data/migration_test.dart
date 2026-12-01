@@ -52,9 +52,12 @@ void main() {
       ]),
     );
     final history = db.select(
-      'SELECT version, checksum FROM migration_history',
+      'SELECT version, checksum FROM migration_history ORDER BY version',
     );
-    expect(history.single['checksum'], appMigrations.first.checksum);
+    expect(
+      history.map((r) => r['checksum']),
+      appMigrations.map((m) => m.checksum),
+    );
   });
 
   test('re-running is a no-op', () {
@@ -63,7 +66,7 @@ void main() {
     runner.migrate(db);
     expect(
       db.select('SELECT count(*) AS n FROM migration_history').single['n'],
-      1,
+      appMigrations.length,
     );
   });
 
@@ -72,7 +75,7 @@ void main() {
     db.execute("INSERT INTO app_setting VALUES ('locale', 'kk', 1)");
     final broken = [
       ...appMigrations,
-      const Migration(2, 'broken', '''
+      Migration(latestSchemaVersion + 1, 'broken', '''
         CREATE TABLE added_in_v2(x INTEGER);
         INSERT INTO app_setting VALUES ('locale', 'en', 2);
       '''), // duplicate primary key fails after the CREATE
@@ -86,13 +89,13 @@ void main() {
               'failure',
               MigrationFailure.statementFailed,
             )
-            .having((e) => e.version, 'version', 2),
+            .having((e) => e.version, 'version', latestSchemaVersion + 1),
       ),
     );
     expect(_tables(db), isNot(contains('added_in_v2')));
     expect(
       db.select('SELECT max(version) AS v FROM migration_history').single['v'],
-      1,
+      latestSchemaVersion,
     );
     expect(
       db

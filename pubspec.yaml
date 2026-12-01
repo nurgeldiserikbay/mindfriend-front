@@ -18,6 +18,8 @@ dependencies:
   path_provider: ^2.1.6
   uuid: ^4.6.0
   crypto: ^3.0.8
+  timezone: ^0.11.2
+  flutter_timezone: ^5.1.1
 
 dev_dependencies:
   flutter_test:
@@ -27,6 +29,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  assets:
+    - assets/content/
 
 # ADR-24 (proposed): encrypted SQLite via SQLite3MultipleCiphers bundled by
 # package:sqlite3 build hooks. Same binary family on host tests and devices.
