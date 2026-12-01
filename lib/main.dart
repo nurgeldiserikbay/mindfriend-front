@@ -12,6 +12,9 @@ import 'app/app.dart';
 import 'app/build_config.dart';
 import 'app/session.dart';
 import 'app/settings_controller.dart';
+import 'cloud/cloud_api.dart';
+import 'cloud/cloud_config.dart';
+import 'cloud/credentials.dart';
 import 'core/catalog/catalog.dart';
 import 'core/safety/safety_resources.dart';
 import 'data/workspace/key_store.dart';
@@ -30,6 +33,10 @@ Future<void> main() async {
   );
   final resources = await _loadResources();
   final settings = SettingsController();
+  final keyStore = SecureKeyStore();
+  final cloud = CloudConfig.fromEnvironment(
+    publicBuild: BuildConfig.isPublicBuild,
+  );
   final session = AppSession(
     catalog: catalog,
     timezoneName: await _deviceTimezone(),
@@ -38,9 +45,12 @@ Future<void> main() async {
     reminderPlatform: LocalNotificationsPlatform(),
     manager: WorkspaceManager(
       registry: WorkspaceRegistry(Directory('${support.path}/workspaces')),
-      keyStore: SecureKeyStore(),
+      keyStore: keyStore,
     ),
     settings: settings,
+    // No cloud address in the build: no client, no account screen, no traffic.
+    cloudApi: cloud.enabled ? CloudApi(cloud) : null,
+    credentials: cloud.enabled ? CredentialStore(keyStore) : null,
   );
   runApp(MindFriendApp(settings: settings, session: session));
   unawaited(session.start());

@@ -23,7 +23,11 @@ class WorkspaceRegistry {
         for (final w
             in (json['workspaces'] as List<dynamic>)
                 .cast<Map<String, dynamic>>())
-          WorkspaceEntry(id: w['id'] as String, kind: w['kind'] as String),
+          WorkspaceEntry(
+            id: w['id'] as String,
+            kind: w['kind'] as String,
+            accountId: w['accountId'] as String?,
+          ),
       ],
     );
   }
@@ -35,7 +39,8 @@ class WorkspaceRegistry {
       jsonEncode({
         'current': state.current,
         'workspaces': [
-          for (final w in state.workspaces) {'id': w.id, 'kind': w.kind},
+          for (final w in state.workspaces)
+            {'id': w.id, 'kind': w.kind, 'accountId': ?w.accountId},
         ],
       }),
       flush: true,
@@ -55,8 +60,12 @@ class RegistryState {
 }
 
 class WorkspaceEntry {
-  const WorkspaceEntry({required this.id, required this.kind});
+  const WorkspaceEntry({required this.id, required this.kind, this.accountId});
 
   final String id;
   final String kind;
+
+  /// Server account id for an account workspace; a pseudonymous UUID, not
+  /// an e-mail (the registry holds no user content).
+  final String? accountId;
 }

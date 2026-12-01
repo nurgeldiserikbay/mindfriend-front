@@ -96,7 +96,24 @@ class WorkspaceManager {
 
   /// Creates a guest workspace and makes it current. Closes any open one
   /// first so projections from another workspace cannot leak (L06).
-  Future<LocalDatabase> createGuest() async {
+  Future<LocalDatabase> createGuest() => _create('guest', null);
+
+  /// Separate encrypted workspace for a cloud account (doc 28: one database
+  /// per guest/account workspace). Guest data is never moved into it except
+  /// by explicit import (doc 27 Guest import).
+  Future<LocalDatabase> createAccount(String accountId) =>
+      _create('account', accountId);
+
+  /// The local workspace already bound to [accountId], if any.
+  Future<WorkspaceEntry?> accountWorkspace(String accountId) async {
+    final state = await registry.load();
+    for (final w in state.workspaces) {
+      if (w.kind == 'account' && w.accountId == accountId) return w;
+    }
+    return null;
+  }
+
+  Future<LocalDatabase> _create(String kind, String? accountId) async {
     close();
     final id = _uuid.v4();
     final key = generateDatabaseKey();
@@ -109,13 +126,19 @@ class WorkspaceManager {
     try {
       MigrationRunner(migrations, now: now).migrate(db);
       db.execute(
-        "INSERT INTO workspace(id, kind, account_id, schema_version) VALUES (?, 'guest', NULL, ?)",
-        [id, migrations.last.version],
+        'INSERT INTO workspace(id, kind, account_id, schema_version) VALUES (?, ?, ?, ?)',
+        [id, kind, accountId, migrations.last.version],
       );
       db.execute(
         'INSERT INTO safety_control(id, disable_epoch, hold, hold_epoch, updated_at) VALUES (1, 0, 0, 0, ?)',
         [now()],
       );
+      if (accountId != null) {
+        db.execute(
+          'INSERT INTO sync_state(id, cursor, account_id, last_success) VALUES (1, NULL, ?, NULL)',
+          [accountId],
+        );
+      }
     } catch (_) {
       db.close();
       rethrow;
@@ -127,7 +150,7 @@ class WorkspaceManager {
         current: id,
         workspaces: [
           ...state.workspaces,
-          WorkspaceEntry(id: id, kind: 'guest'),
+          WorkspaceEntry(id: id, kind: kind, accountId: accountId),
         ],
       ),
     );
@@ -157,7 +180,8 @@ class WorkspaceManager {
 
   /// U17 local deletion: closes the workspace, removes its database files
   /// and keys and forgets it. Irreversible; the caller confirms first.
-  /// Nothing exists in the cloud for a guest, so nothing is pending there.
+  /// For an account workspace this removes only the local copy; cloud data
+  /// is deleted separately (account deletion).
   Future<void> deleteCurrent() async {
     final state = await registry.load();
     final id = state.current;
@@ -169,6 +193,7 @@ class WorkspaceManager {
     }
     await keyStore.delete(id);
     await keyStore.delete(journalKeyId(id));
+    await keyStore.delete('$id.cloud');
     await registry.save(
       RegistryState(
         current: null,

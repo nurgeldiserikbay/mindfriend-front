@@ -1,0 +1,55 @@
+# S4-05 Cloud client
+
+The app talks to mindfriend-back only in builds that set a cloud address.
+Without it there is no HTTP client, no account screen and no traffic, so
+local use is unchanged (FR-01, doc 28). Hosting is an owner decision; no
+address is built in.
+
+```sh
+flutter run --dart-define=MF_CLOUD_BASE_URL=https://api.example \
+            --dart-define=MF_CLOUD_TERMS_VERSION=<version>
+```
+
+`http://` is accepted only for `localhost`, `127.0.0.1` and `10.0.2.2` in
+non-public builds; any other value disables cloud.
+
+## S4-05a Sign-in and session (U18)
+
+- `lib/cloud/cloud_api.dart`: JSON client for `/v1`; errors carry only
+  status and contract code, never bodies, tokens or e-mail. No redirects.
+- `lib/cloud/cloud_auth.dart`: e-mail code → verify → explicit cloud terms
+  for a new account (202, UX28/AUTH-26) → tokens. One idempotency key per
+  intent, reused on retry. `CloudSession` refreshes at most once at a time,
+  persists the rotated refresh token, retries transient failures with the
+  same key, signs out on a rejected refresh, and repeats a call once after
+  401 with the same idempotency key.
+- `lib/cloud/credentials.dart`: refresh credential in the OS keystore next
+  to the workspace key (`<workspace>.cloud`); access token in memory only;
+  random per-install device id.
+- Workspaces: signing in opens a separate encrypted account workspace
+  (`WorkspaceManager.createAccount`, registry entry with the account id;
+  `sync_state` row). Guest data is not copied (L07, AUTH-12); import comes
+  in S4-05c. Signing in again reuses the same workspace. Eligibility time
+  and language carry over.
+- Sign-out ends the server session when reachable and removes the local
+  credential either way (AUTH-11). The user chooses to keep or delete the
+  account's local copy, then returns to the guest workspace if there is one.
+
+Tests: `test/cloud/cloud_client_test.dart` (config, envelope, auth steps,
+AUTH-06/07/11, refresh failure), `test/app/account_flow_test.dart` (no
+cloud → no entry; separate workspace and isolation; UX28 terms and
+decline; sign-out keep/delete; wrong code).
+
+### Against a local server
+
+`test/cloud/e2e_test.dart` (tag `e2e`) runs against a mindfriend-back
+started with the development outbox mailer; it is skipped unless both
+variables are set:
+
+```sh
+MF_E2E_URL=http://localhost:3900 MF_E2E_OUTBOX=/path/to/outbox \
+  flutter test test/cloud/e2e_test.dart
+```
+
+Checked on 2026-12-01 against back `420731a`: new account via terms,
+session list, refresh rotation, sign-out, old refresh token rejected.
