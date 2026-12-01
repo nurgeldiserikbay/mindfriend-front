@@ -6,7 +6,11 @@ import '../../core/engine/weekly_review.dart';
 import '../../data/review_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/empty_state.dart';
+import '../../app/app.dart';
+import '../../data/safety_repository.dart';
 import '../journal/journal_screen.dart';
+import '../safety/hold_widgets.dart';
+import '../support/support_screen.dart';
 import 'observation_section.dart';
 import 'review_labels.dart';
 
@@ -76,6 +80,43 @@ class ProgressScreen extends StatelessWidget {
             },
           ),
         ),
+        if (SettingsScope.of(context).safetyQuestion && !holdActive(session))
+          _Section(
+            title: l10n.safetyQuestionTitle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.safetyQuestion),
+                const SizedBox(height: AppTheme.spacing),
+                Wrap(
+                  spacing: AppTheme.spacing,
+                  children: [
+                    OutlinedButton(
+                      key: const Key('sig-b-yes'),
+                      onPressed: () {
+                        session.safety!.activate(
+                          operationId: session.safety!.newOperationId(),
+                          source: DangerSignal.sigB,
+                          today: today,
+                        );
+                        session.changed();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SupportScreen(),
+                          ),
+                        );
+                      },
+                      child: Text(l10n.safetyAnswerYes),
+                    ),
+                  ],
+                ),
+                Text(
+                  l10n.safetyQuestionNoAnswer,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
         if (pending != null)
           _ProposalCard(session: session, proposal: pending)
         else if (due)

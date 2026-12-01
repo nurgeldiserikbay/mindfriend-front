@@ -273,21 +273,25 @@ class ProgramRepository {
   late final TaskRepository tasks = TaskRepository(_db, now: now);
 
   /// BR-13: pause stops new tasks; planned tasks from today are cancelled.
-  void pause(String enrollmentId, {required LocalDate today}) =>
-      _transaction(() {
-        final e = _require(enrollmentId);
-        if (e.state != EnrollmentState.baseline &&
-            e.state != EnrollmentState.active &&
-            e.state != EnrollmentState.maintenance) {
-          throw StateError('cannot pause from ${e.state.name}');
-        }
-        _db.execute(
-          'UPDATE enrollment_plan SET paused_from = ?, revision = revision + 1 WHERE enrollment_id = ?',
-          [e.state.name, enrollmentId],
-        );
-        _setState(e, EnrollmentState.paused);
-        tasks.cancelUpcoming(enrollmentId, today, 'paused', _uuid.v4);
-      });
+  void pause(
+    String enrollmentId, {
+    required LocalDate today,
+    String reason = 'paused',
+  }) => _transaction(() {
+    final e = _require(enrollmentId);
+    if (e.state != EnrollmentState.baseline &&
+        e.state != EnrollmentState.active &&
+        e.state != EnrollmentState.maintenance) {
+      throw StateError('cannot pause from ${e.state.name}');
+    }
+    _db.execute(
+      'UPDATE enrollment_plan SET paused_from = ?, revision = revision + 1 WHERE enrollment_id = ?',
+      [e.state.name, enrollmentId],
+    );
+    _setState(e, EnrollmentState.paused);
+    if (reason != 'paused') _transition(enrollmentId, 'cause', null, reason);
+    tasks.cancelUpcoming(enrollmentId, today, reason, _uuid.v4);
+  });
 
   /// Explicit resume to the prior state; creates no backlog (ENG-06). Not
   /// allowed while the safety hold is active (doc 45: generic resume 409).

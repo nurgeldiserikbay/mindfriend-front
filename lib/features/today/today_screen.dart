@@ -9,6 +9,7 @@ import '../../widgets/empty_state.dart';
 import '../calendar/calendar_screen.dart';
 import '../exercise/exercise_screen.dart';
 import '../programs/program_labels.dart';
+import '../safety/hold_widgets.dart';
 
 /// U05 Today: today's optional tasks. Generation is reconciled when the
 /// screen appears and when the app resumes (date may have changed).
@@ -63,6 +64,12 @@ class _TodayScreenState extends State<TodayScreen> {
     final enrollment = repo?.currentEnrollment();
     if (session == null || repo == null) {
       return EmptyState(title: l10n.todayEmptyTitle, body: l10n.todayEmptyBody);
+    }
+    if (holdActive(session)) {
+      return ListView(
+        padding: const EdgeInsets.all(AppTheme.spacing * 2),
+        children: const [HoldStatusCard()],
+      );
     }
     if (enrollment == null) {
       return EmptyState(

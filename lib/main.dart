@@ -13,6 +13,7 @@ import 'app/build_config.dart';
 import 'app/session.dart';
 import 'app/settings_controller.dart';
 import 'core/catalog/catalog.dart';
+import 'core/safety/safety_resources.dart';
 import 'data/workspace/key_store.dart';
 import 'data/workspace/workspace_manager.dart';
 import 'data/workspace/workspace_registry.dart';
@@ -26,11 +27,13 @@ Future<void> main() async {
   final catalog = ContentPackage.parse(
     await rootBundle.loadString('assets/content/catalog-0.1.0.ru.json'),
   );
+  final resources = await _loadResources();
   final settings = SettingsController();
   final session = AppSession(
     catalog: catalog,
     timezoneName: await _deviceTimezone(),
     publicBuild: BuildConfig.isPublicBuild,
+    resources: resources,
     manager: WorkspaceManager(
       registry: WorkspaceRegistry(Directory('${support.path}/workspaces')),
       keyStore: SecureKeyStore(),
@@ -49,5 +52,18 @@ Future<String> _deviceTimezone() async {
   } catch (_) {
     // Unknown zone: schedule in UTC rather than guess (doc 23 Time).
     return 'UTC';
+  }
+}
+
+/// A package failing its integrity check is not used; U15 then shows only
+/// the generic emergency guidance (CR-06).
+Future<SafetyResourcePackage> _loadResources() async {
+  try {
+    return SafetyResourcePackage.parse(
+      await rootBundle.loadString(bundledSafetyResourcesAsset),
+      expectedSha256: bundledSafetyResourcesSha256,
+    );
+  } catch (_) {
+    return SafetyResourcePackage.empty;
   }
 }

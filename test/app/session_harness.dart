@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mindfriend/app/app.dart';
 import 'package:mindfriend/app/session.dart';
 import 'package:mindfriend/app/settings_controller.dart';
+import 'package:mindfriend/core/safety/safety_resources.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
 
 import '../core/fixtures.dart';
@@ -21,6 +22,7 @@ Future<AppSession> pumpSessionApp(
   Locale locale = const Locale('ru'),
   bool onboard = true,
   int Function()? now,
+  bool publicBuild = false,
 }) async {
   location('Asia/Almaty');
   tester.view.physicalSize =
@@ -35,6 +37,11 @@ Future<AppSession> pumpSessionApp(
     settings: settings,
     catalog: loadCatalog(),
     timezoneName: 'Asia/Almaty',
+    resources: SafetyResourcePackage.parse(
+      File(bundledSafetyResourcesAsset).readAsStringSync(),
+      expectedSha256: bundledSafetyResourcesSha256,
+    ),
+    publicBuild: publicBuild,
     now: now ?? () => fixedNow,
   );
   addTearDown(session.close);
