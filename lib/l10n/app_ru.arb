@@ -437,5 +437,34 @@
   "syncConflictsTitle": "Расхождения",
   "syncConflictBody": "Запись изменена и здесь, и в облаке. Выберите, какую версию оставить.",
   "syncKeepMine": "Оставить мою",
-  "syncUseCloud": "Взять из облака"
+  "syncUseCloud": "Взять из облака",
+  "importTitle": "Перенести данные гостя",
+  "importHint": "Записи гостевого режима на этом устройстве можно перенести в аккаунт. Ничего не переносится без вашего выбора; гостевая копия остаётся на устройстве.",
+  "importOpen": "Выбрать, что перенести",
+  "importObservations": "Наблюдения ({count})",
+  "@importObservations": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importCheckIns": "Самооценки ({count})",
+  "@importCheckIns": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importNotIncluded": "Дневник, программы и ограничения не переносятся.",
+  "importConfirm": "Перенести",
+  "importDone": "Перенесено записей: {count}.",
+  "@importDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

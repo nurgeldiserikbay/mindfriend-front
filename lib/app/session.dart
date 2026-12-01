@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../cloud/cloud_api.dart';
 import '../cloud/cloud_auth.dart';
 import '../cloud/credentials.dart';
+import '../cloud/guest_import.dart';
 import '../cloud/sync_engine.dart';
 import '../core/catalog/catalog.dart';
 import '../core/engine/notification_policy.dart';
@@ -101,6 +102,39 @@ class AppSession extends ChangeNotifier {
       _syncing = false;
       notifyListeners();
     }
+  }
+
+  /// The guest workspace on this device, if any.
+  Future<String?> guestWorkspaceId() async {
+    final state = await manager.registry.load();
+    return state.workspaces.where((w) => w.kind == 'guest').firstOrNull?.id;
+  }
+
+  /// What the guest workspace could bring into this account (U19). Null
+  /// when this is not a signed-in account workspace or there is no guest.
+  Future<GuestImportSelection?> guestImportSelection() async {
+    final db = _database?.db;
+    final guest = await guestWorkspaceId();
+    if (_cloud == null || db == null || guest == null) return null;
+    return manager.readOther(guest, (g) => GuestImport.select(guest, g, db));
+  }
+
+  /// Explicit import of the chosen [categories] (doc 27, 38). Pulls first so
+  /// a retry skips what an earlier attempt already committed, then pulls the
+  /// imported records into this workspace. Returns the number imported.
+  Future<int> importGuest(Set<String> categories) async {
+    final cloud = _cloud;
+    if (cloud == null) return 0;
+    await syncNow();
+    final selection = await guestImportSelection();
+    if (selection == null || selection.isEmpty) return 0;
+    final n = await GuestImport(cloud).run(
+      selection,
+      categories: categories,
+      consentVersion: cloudApi!.config.privacyVersion,
+    );
+    await syncNow();
+    return n;
   }
 
   void _wireCloud(CloudSession? cloud) {

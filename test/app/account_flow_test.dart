@@ -277,4 +277,87 @@ void main() {
     expect(session.consents!.granted('sync'), isFalse);
     expect(cloud.to('/v1/consents').last.body!['decision'], 'revoke');
   });
+
+  testWidgets('U19 guest import: only after an explicit category choice', (
+    tester,
+  ) async {
+    final cloud = _cloud();
+    var committed = false;
+    Map<String, Object?>? imported;
+    cloud.routes['POST /v1/consents'] = (_) => json(200, {
+      'data': {'id': 'k', 'revision': 1},
+    });
+    cloud.routes['POST /v1/me/import/preview'] = (c) {
+      imported = (c.body!['records']! as List).single as Map<String, Object?>;
+      return json(200, {
+        'data': {
+          'previewId': '00000000-0000-4000-8000-0000000000d1',
+          'expiresAt': '2026-12-01T05:15:00Z',
+          'conflictingEnrollment': false,
+          'selectionHash': 'a' * 64,
+        },
+      });
+    };
+    cloud.routes['POST /v1/me/import/commit'] = (_) {
+      committed = true;
+      return json(200, {
+        'data': {'ok': true},
+      });
+    };
+    cloud.routes['POST /v1/sync'] = (_) => json(200, {
+      'data': {
+        'cursor': committed ? 'c2' : 'c1',
+        'hasMore': false,
+        'resetRequired': false,
+        'results': [],
+        'changes': [
+          if (committed && imported != null)
+            {
+              'entityId': imported!['localId'],
+              'kind': 'checkIn',
+              'revision': 1,
+              'tombstone': false,
+              'payload': imported!['payload'],
+            },
+        ],
+      },
+    });
+    final session = await pumpSessionApp(
+      tester,
+      locale: const Locale('en'),
+      cloudApi: cloud.api,
+    );
+    session.reviews!.recordCheckIn(
+      'perceived_tension',
+      3,
+      date: session.today,
+      timezone: 'Asia/Almaty',
+    );
+    await _signIn(tester);
+    expect(session.workspaceKind, 'account');
+    await _openAccount(tester);
+    expect(
+      find.byKey(const Key('import-open')),
+      findsNothing,
+      reason: 'no import offer before the sync consent',
+    );
+    await _tap(tester, find.byKey(const Key('sync-consent')));
+    await _tap(tester, find.byKey(const Key('sync-consent-confirm')));
+    await _tap(tester, find.byKey(const Key('import-open')));
+    expect(find.text('Check-ins (1)'), findsOneWidget);
+    final confirm = tester.widget<FilledButton>(
+      find.byKey(const Key('import-confirm')),
+    );
+    expect(confirm.onPressed, isNull, reason: 'nothing chosen yet');
+    expect(cloud.to('/v1/me/import/preview'), isEmpty);
+    await _tap(tester, find.byKey(const Key('import-checkIns')));
+    await _tap(tester, find.byKey(const Key('import-confirm')));
+    expect(imported!['category'], 'checkIns');
+    expect((imported!['payload']! as Map)['value'], 3);
+    expect(cloud.to('/v1/me/import/commit'), hasLength(1));
+    expect(find.text('Entries brought: 1.'), findsOneWidget);
+    // Arrived through sync into the account workspace; nothing left to offer.
+    expect(session.database!.db.select('SELECT * FROM check_in'), hasLength(1));
+    expect(find.byKey(const Key('import-open')), findsNothing);
+  });
 }

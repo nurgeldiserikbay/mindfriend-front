@@ -90,3 +90,27 @@ Tests: `test/cloud/sync_engine_test.dart` (11),
 `test/app/account_flow_test.dart` (consent with explicit choice and
 revoke). The e2e file also covers two devices of one account exchanging a
 check-in; both e2e tests passed on 2026-12-01 against a local back.
+
+## S4-05c: guest import (U19)
+
+- `lib/cloud/guest_import.dart`: `GuestImport.select` reads the guest
+  workspace (`WorkspaceManager.readOther`, without switching) and leaves
+  out entries the account already has; `run` sends the chosen categories
+  in chunks of at most 500 records, each `POST /v1/me/import/preview` then
+  `/commit` with `noConflict`.
+- `AppSession.importGuest` pulls first (so a retry skips what an earlier
+  attempt committed), imports, then pulls the records into the account
+  workspace through sync. The guest copy stays on the device.
+- UI: the account screen offers "Bring guest entries" only with the sync
+  consent and only when there is something left to bring; nothing is
+  chosen by default and the confirm button stays disabled until a
+  category is picked.
+- Categories now: observations and check-ins. Journal, restrictions and
+  credentials are never categories (doc 38). Goals are unused locally.
+  Enrollments and tasks are left out until the account workspace receives
+  them through sync (same gap as S4-05b).
+
+Tests: `test/cloud/guest_import_test.dart`, the U19 widget test in
+`test/app/account_flow_test.dart`, and an e2e test (guest check-in
+imported, pulled by sync, not offered again), passed on 2026-12-01
+against a local back.

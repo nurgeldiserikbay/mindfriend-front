@@ -10,11 +10,13 @@ import 'package:mindfriend/cloud/cloud_api.dart';
 import 'package:mindfriend/cloud/cloud_auth.dart';
 import 'package:mindfriend/cloud/cloud_config.dart';
 import 'package:mindfriend/cloud/credentials.dart';
+import 'package:mindfriend/cloud/guest_import.dart';
 import 'package:mindfriend/cloud/sync_engine.dart';
 import 'package:mindfriend/core/time/local_date.dart';
 import 'package:mindfriend/data/program_repository.dart';
 import 'package:mindfriend/data/review_repository.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
+import 'package:sqlite3/sqlite3.dart';
 
 import '../core/fixtures.dart';
 import '../data/db_test_utils.dart';
@@ -200,6 +202,73 @@ void main() {
       expect((await syncB.run()).conflicts, 0);
       await syncA.run();
       expect(reviewsA.latestCheckIn('perceived_tension', day, day), 1);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'guest check-ins are imported only when chosen, then arrive by sync',
+    () async {
+      location('Asia/Almaty');
+      final manager = testManager();
+      addTearDown(manager.close);
+      final guest = await manager.createGuest();
+      final guestId = guest.workspaceId;
+      ReviewRepository reviews(Database db) => ReviewRepository(
+        db,
+        programs: ProgramRepository(
+          db,
+          catalog: loadCatalog(),
+          now: () => 0,
+          publicBuild: false,
+        )..installCatalog(),
+        now: () => 0,
+      );
+      final day = LocalDate(2026, 11, 29);
+      reviews(guest.db).recordCheckIn(
+        'perceived_tension',
+        4,
+        date: day,
+        timezone: 'Asia/Almaty',
+      );
+      final s = await signIn(
+        'import-${DateTime.now().microsecondsSinceEpoch}@example.test',
+        ws: 'imp',
+        on: CredentialStore(InMemoryKeyStore()),
+      );
+      final account = await manager.createAccount(s.workspaceId);
+      final accountReviews = reviews(account.db);
+      final consents = ConsentClient(account.db, s, now: () => 0);
+      await consents.set(
+        CloudPurpose.sync,
+        grant: true,
+        policyVersion: 'dev',
+        idempotencyKey: CloudApi.newKey(),
+      );
+      final sync = SyncEngine(account.db, s, deviceId: s.deviceId);
+      await sync.run();
+      expect(
+        accountReviews.latestCheckIn('perceived_tension', day, day),
+        isNull,
+      );
+
+      final sel = await manager.readOther(
+        guestId,
+        (g) => GuestImport.select(guestId, g, account.db),
+      );
+      expect(sel!.count(ImportCategory.checkIns), 1);
+      final n = await GuestImport(
+        s,
+      ).run(sel, categories: {ImportCategory.checkIns}, consentVersion: 'dev');
+      expect(n, 1);
+      expect((await sync.run()).received, greaterThanOrEqualTo(1));
+      expect(accountReviews.latestCheckIn('perceived_tension', day, day), 4);
+      final again = await manager.readOther(
+        guestId,
+        (g) => GuestImport.select(guestId, g, account.db),
+      );
+      expect(again!.isEmpty, isTrue, reason: 'nothing is offered twice');
     },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 3)),
