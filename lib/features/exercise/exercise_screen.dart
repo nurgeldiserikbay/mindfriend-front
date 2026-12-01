@@ -188,6 +188,9 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           tz.getLocation(_occurrence.timezone),
         ) ??
         false;
+    // U06/UX18: a revoked package hides its instructions and cannot start.
+    final usable =
+        session?.programs?.contentUsable(_occurrence.enrollmentId) ?? true;
     return Scaffold(
       appBar: AppBar(actions: const [SupportButton()]),
       body: ListView(
@@ -205,14 +208,25 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           const SizedBox(height: AppTheme.spacing),
           const DraftBadge(),
           const SizedBox(height: AppTheme.spacing * 3),
-          Text(l10n.exerciseInstruction, style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppTheme.spacing / 2),
-          Text(card.instruction, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: AppTheme.spacing * 2),
-          Text(l10n.exerciseArtifact, style: theme.textTheme.titleSmall),
-          const SizedBox(height: AppTheme.spacing / 2),
-          Text(card.completionArtifact),
-          if (session?.journal != null &&
+          if (!usable)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.contentRevokedNotice,
+                style: theme.textTheme.bodyLarge,
+              ),
+            )
+          else ...[
+            Text(l10n.exerciseInstruction, style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppTheme.spacing / 2),
+            Text(card.instruction, style: theme.textTheme.bodyLarge),
+            const SizedBox(height: AppTheme.spacing * 2),
+            Text(l10n.exerciseArtifact, style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppTheme.spacing / 2),
+            Text(card.completionArtifact),
+          ],
+          if (usable &&
+              session?.journal != null &&
               (status == TaskStatus.done || status == TaskStatus.inProgress))
             _ArtifactSection(
               session: session!,
@@ -222,7 +236,8 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           const SizedBox(height: AppTheme.spacing * 3),
           Text(l10n.exerciseOptional),
           const SizedBox(height: AppTheme.spacing * 3),
-          if (session?.programs != null) ..._actions(l10n, status, windowEnded),
+          if (session?.programs != null)
+            ..._actions(l10n, status, windowEnded, usable),
         ],
       ),
     );
@@ -232,6 +247,7 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
     AppLocalizations l10n,
     TaskStatus status,
     bool windowEnded,
+    bool usable,
   ) {
     Widget gap(Widget w) => Padding(
       padding: const EdgeInsets.only(bottom: AppTheme.spacing),
@@ -244,6 +260,16 @@ class _ExerciseScreenState extends State<ExerciseScreen> {
           OutlinedButton(
             onPressed: enabled ? _correct : null,
             child: Text(l10n.actionCorrect),
+          ),
+        ),
+      ];
+    }
+    if (!usable) {
+      return [
+        gap(
+          TextButton(
+            onPressed: enabled ? () => _apply(TaskEventType.cancelled) : null,
+            child: Text(l10n.actionCancel),
           ),
         ),
       ];
