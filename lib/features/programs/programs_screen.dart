@@ -6,6 +6,7 @@ import '../../core/catalog/catalog.dart';
 import '../../core/engine/scheduler.dart';
 import '../../data/program_repository.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import 'program_detail_screen.dart';
 import 'program_labels.dart';
@@ -186,6 +187,12 @@ class _CurrentProgram extends StatelessWidget {
           ),
         ],
         const SizedBox(height: AppTheme.spacing * 3),
+        _ManageProgram(
+          session: session,
+          enrollment: enrollment,
+          programCardsDone: stageDone && enrollment.stage.next == null,
+        ),
+        const SizedBox(height: AppTheme.spacing * 3),
         _Section(title: l10n.programGoal, body: program.goal),
         _Section(title: l10n.programStop, body: program.stopConditions),
       ],
@@ -220,4 +227,164 @@ typedef ProgramSection = _Section;
 
 extension ProgramText on ProgramDef {
   String get summary => '$goal. $metrics.';
+}
+
+/// U11 lifecycle: cap, pause/resume, stop, finish, repeat. Every
+/// consequential action previews its scope and asks for confirmation.
+class _ManageProgram extends StatelessWidget {
+  const _ManageProgram({
+    required this.session,
+    required this.enrollment,
+    required this.programCardsDone,
+  });
+
+  final AppSession session;
+  final EnrollmentView enrollment;
+  final bool programCardsDone;
+
+  Future<void> _confirmThen(
+    BuildContext context,
+    String title,
+    String body,
+    void Function() action,
+  ) async {
+    if (!await confirmAction(context, title: title, body: body)) return;
+    action();
+    session.changed();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final repo = session.programs!;
+    final paused = enrollment.state == EnrollmentState.paused;
+    final program = session.catalog.program(enrollment.programId)!;
+    final offered = {for (final o in repo.occurrences(enrollment.id)) o.cardId};
+    Widget gap(Widget w) => Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.spacing),
+      child: w,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(l10n.manageTitle, style: theme.textTheme.titleMedium),
+        ),
+        const SizedBox(height: AppTheme.spacing),
+        Text(l10n.dailyCap, style: theme.textTheme.titleSmall),
+        const SizedBox(height: AppTheme.spacing / 2),
+        SegmentedButton<int>(
+          key: const Key('daily-cap'),
+          segments: [
+            for (var i = 0; i <= PlanDefaults.maxTaskCap; i++)
+              ButtonSegment(value: i, label: Text('$i')),
+          ],
+          selected: {enrollment.taskCap},
+          showSelectedIcon: false,
+          onSelectionChanged: (value) {
+            repo.setTaskCap(enrollment.id, value.single);
+            session.changed();
+          },
+        ),
+        const SizedBox(height: AppTheme.spacing / 2),
+        Text(l10n.dailyCapHint, style: theme.textTheme.bodyMedium),
+        const SizedBox(height: AppTheme.spacing * 2),
+        if (programCardsDone && !paused) ...[
+          gap(
+            OutlinedButton(
+              onPressed: () => _pickRepeat(context, program, offered),
+              child: Text(l10n.repeatCard),
+            ),
+          ),
+          gap(
+            FilledButton(
+              onPressed: () => _confirmThen(
+                context,
+                l10n.completeProgram,
+                l10n.completeConfirmBody,
+                () => repo.complete(enrollment.id, today: session.today),
+              ),
+              child: Text(l10n.completeProgram),
+            ),
+          ),
+        ],
+        if (paused)
+          gap(
+            FilledButton(
+              onPressed: () async {
+                if (repo.safetyHold) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.holdResumeBlocked)),
+                  );
+                  return;
+                }
+                await _confirmThen(
+                  context,
+                  l10n.resumeProgram,
+                  l10n.resumeConfirmBody,
+                  () => repo.resume(enrollment.id),
+                );
+              },
+              child: Text(l10n.resumeProgram),
+            ),
+          )
+        else
+          gap(
+            OutlinedButton(
+              onPressed: () => _confirmThen(
+                context,
+                l10n.pauseProgram,
+                l10n.pauseConfirmBody,
+                () => repo.pause(enrollment.id, today: session.today),
+              ),
+              child: Text(l10n.pauseProgram),
+            ),
+          ),
+        gap(
+          TextButton(
+            onPressed: () => _confirmThen(
+              context,
+              l10n.stopProgram,
+              l10n.stopConfirmBody,
+              () => repo.stop(enrollment.id, today: session.today),
+            ),
+            child: Text(l10n.stopProgram),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickRepeat(
+    BuildContext context,
+    ProgramDef program,
+    Set<String> offered,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final cardId = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(l10n.repeatCard),
+        children: [
+          for (final card in program.cards.where((c) => offered.contains(c.id)))
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(card.id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppTheme.spacing),
+                child: Text(card.title),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (cardId == null) return;
+    final created = session.programs!.repeatCard(cardId, today: session.today);
+    if (created == null && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.repeatRejected)));
+    }
+    session.changed();
+  }
 }

@@ -48,6 +48,11 @@ CREATE TABLE enrollment_transition(
 CREATE INDEX occurrence_enrollment_date ON task_occurrence(enrollment_id, local_date);
 ''';
 
+/// Resume target after pause (doc 20: resume to prior state).
+const String _pauseV3 = r'''
+ALTER TABLE enrollment_plan ADD COLUMN paused_from TEXT CHECK(paused_from IS NULL OR paused_from IN ('baseline','active','maintenance'));
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -56,6 +61,7 @@ final List<Migration> appMigrations = List.unmodifiable([
     '$schemaV1ReferenceSql\n$_appTablesV1',
   ),
   const Migration(2, 'enrollment plan and transitions', _planTablesV2),
+  const Migration(3, 'pause resume target', _pauseV3),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;
