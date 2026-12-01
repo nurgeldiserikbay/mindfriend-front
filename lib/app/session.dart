@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+
+import 'dart:async';
+
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/catalog/catalog.dart';
@@ -6,6 +9,9 @@ import '../core/safety/safety_resources.dart';
 import '../core/time/local_date.dart';
 import '../core/time/zoned_time.dart';
 import '../data/journal/journal_repository.dart';
+import '../data/notification_sync.dart';
+import '../l10n/app_localizations.dart';
+import '../platform/reminder_platform.dart';
 import '../data/program_repository.dart';
 import '../data/review_repository.dart';
 import '../data/safety_repository.dart';
@@ -32,6 +38,7 @@ class AppSession extends ChangeNotifier {
     required this.timezoneName,
     this.publicBuild = false,
     this.resources = SafetyResourcePackage.empty,
+    this.reminderPlatform = const NoReminderPlatform(),
     int Function()? now,
   }) : now = now ?? (() => DateTime.now().toUtc().millisecondsSinceEpoch);
 
@@ -47,7 +54,11 @@ class AppSession extends ChangeNotifier {
 
   /// Bundled offline crisis resources (doc 55); usable before onboarding.
   final SafetyResourcePackage resources;
+
+  /// OS notifications adapter; a no-op on host tests.
+  final ReminderPlatform reminderPlatform;
   final int Function() now;
+  NotificationSync? _notifications;
 
   ProgramRepository? _programs;
 
@@ -76,7 +87,47 @@ class AppSession extends ChangeNotifier {
   }
 
   /// Screens call this after a local mutation so dependants rebuild.
-  void changed() => notifyListeners();
+  void changed() {
+    notifyListeners();
+    unawaited(syncReminders());
+  }
+
+  /// Brings OS reminders in line with the database: none without opt-in,
+  /// none under safety hold, quiet hours and daily limits respected.
+  Future<void> syncReminders() async {
+    final sync = _notifications;
+    final programs = _programs;
+    if (sync == null || programs == null) return;
+    final windows = programs.currentEnrollment()?.windows;
+    final desired = programs.tasks.desiredReminders(
+      optedIn: settings.reminders,
+      safetyHold: programs.safetyHold,
+      isQuiet: windows?.isQuiet ?? (_) => false,
+    );
+    final l10n = lookupAppLocalizations(settings.locale ?? const Locale('ru'));
+    await sync.reconcile(
+      desired,
+      title: l10n.appTitle,
+      body: l10n.reminderBody,
+    );
+  }
+
+  /// U17: cancel reminders, delete the local workspace, return to U01.
+  Future<void> deleteLocalData() async {
+    final sync = _notifications;
+    if (sync != null) {
+      await sync.reconcile(const [], title: '', body: '');
+    }
+    await manager.deleteCurrent();
+    _database = null;
+    _programs = null;
+    _reviews = null;
+    _journal = null;
+    _safety = null;
+    _notifications = null;
+    settings.detach();
+    _set(SessionStatus.onboarding);
+  }
 
   SessionStatus _status = SessionStatus.loading;
   LocalDatabase? _database;
@@ -123,6 +174,7 @@ class AppSession extends ChangeNotifier {
     _reviews = null;
     _journal = null;
     _safety = null;
+    _notifications = null;
     settings.detach();
   }
 
@@ -137,6 +189,7 @@ class AppSession extends ChangeNotifier {
     )..installCatalog();
     _reviews = ReviewRepository(database.db, programs: _programs!, now: now);
     _safety = SafetyRepository(database.db, programs: _programs!, now: now);
+    _notifications = NotificationSync(database.db, reminderPlatform, now: now);
     _journal = JournalRepository(
       database.db,
       key: database.journalKey,

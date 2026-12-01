@@ -1,9 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mindfriend/features/settings/settings_screen.dart';
 import 'package:mindfriend/core/engine/scheduler.dart';
 import 'package:mindfriend/data/safety_repository.dart';
 
 import 'session_harness.dart';
+
+/// Scrolls the visible screen's own list (tabs keep other lists alive).
+Future<void> _scrollIn<T>(WidgetTester tester, Finder f) async {
+  await tester.scrollUntilVisible(
+    f,
+    100,
+    scrollable: find
+        .descendant(of: find.byType(T), matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.pumpAndSettle();
+}
 
 Future<void> _tap(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
@@ -100,6 +113,10 @@ void main() {
     await tapTab(tester, 'Progress');
     expect(find.byKey(const Key('sig-b-yes')), findsNothing);
     await tapTab(tester, 'Settings');
+    await _scrollIn<SettingsScreen>(
+      tester,
+      find.byKey(const Key('safety-question-toggle')),
+    );
     await _tap(tester, find.byKey(const Key('safety-question-toggle')));
     await tapTab(tester, 'Progress');
     await _tap(tester, find.byKey(const Key('sig-b-yes')));

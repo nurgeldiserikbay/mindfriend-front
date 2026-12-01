@@ -17,6 +17,7 @@ import 'core/safety/safety_resources.dart';
 import 'data/workspace/key_store.dart';
 import 'data/workspace/workspace_manager.dart';
 import 'data/workspace/workspace_registry.dart';
+import 'platform/reminder_platform.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,7 @@ Future<void> main() async {
     timezoneName: await _deviceTimezone(),
     publicBuild: BuildConfig.isPublicBuild,
     resources: resources,
+    reminderPlatform: LocalNotificationsPlatform(),
     manager: WorkspaceManager(
       registry: WorkspaceRegistry(Directory('${support.path}/workspaces')),
       keyStore: SecureKeyStore(),
