@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../core/catalog/catalog.dart';
 import '../core/engine/scheduler.dart';
 import '../core/time/local_date.dart';
+import 'task_repository.dart';
 
 /// Content package with the same version but different bytes (ADR-07).
 class ContentConflict implements Exception {
@@ -267,6 +268,79 @@ class ProgramRepository {
     }
     _transition(enrollmentId, 'stage', e.stage.name, next.name);
   });
+
+  /// Task events for this workspace (shares the database and clock).
+  late final TaskRepository tasks = TaskRepository(_db, now: now);
+
+  /// BR-13: pause stops new tasks; planned tasks from today are cancelled.
+  void pause(String enrollmentId, {required LocalDate today}) =>
+      _transaction(() {
+        final e = _require(enrollmentId);
+        if (e.state != EnrollmentState.baseline &&
+            e.state != EnrollmentState.active &&
+            e.state != EnrollmentState.maintenance) {
+          throw StateError('cannot pause from ${e.state.name}');
+        }
+        _db.execute(
+          'UPDATE enrollment_plan SET paused_from = ?, revision = revision + 1 WHERE enrollment_id = ?',
+          [e.state.name, enrollmentId],
+        );
+        _setState(e, EnrollmentState.paused);
+        tasks.cancelUpcoming(enrollmentId, today, 'paused', _uuid.v4);
+      });
+
+  /// Explicit resume to the prior state; creates no backlog (ENG-06). Not
+  /// allowed while the safety hold is active (doc 45: generic resume 409).
+  void resume(String enrollmentId) => _transaction(() {
+    final e = _require(enrollmentId);
+    if (e.state != EnrollmentState.paused) throw StateError('not paused');
+    if (safetyHold) throw SafetyHoldActive();
+    final from =
+        _db.select(
+              'SELECT paused_from FROM enrollment_plan WHERE enrollment_id = ?',
+              [enrollmentId],
+            ).single['paused_from']
+            as String?;
+    _db.execute(
+      'UPDATE enrollment_plan SET paused_from = NULL, revision = revision + 1 WHERE enrollment_id = ?',
+      [enrollmentId],
+    );
+    _setState(e, EnrollmentState.values.byName(from ?? 'active'));
+  });
+
+  /// BR-12: stop is terminal; planned tasks from today are cancelled,
+  /// history is kept.
+  void stop(String enrollmentId, {required LocalDate today}) =>
+      _finish(enrollmentId, EnrollmentState.stopped, today);
+
+  /// Finishing after the last card (open product question; see docs/s2-01).
+  void complete(String enrollmentId, {required LocalDate today}) =>
+      _finish(enrollmentId, EnrollmentState.completed, today);
+
+  /// BR-05: user cap 0..3; above 3 rejected. Never increased automatically.
+  void setTaskCap(String enrollmentId, int cap) => _transaction(() {
+    if (cap < 0 || cap > PlanDefaults.maxTaskCap) {
+      throw RangeError.range(cap, 0, PlanDefaults.maxTaskCap, 'cap');
+    }
+    _require(enrollmentId);
+    _db.execute(
+      'UPDATE enrollment_plan SET task_cap = ?, revision = revision + 1 WHERE enrollment_id = ?',
+      [cap, enrollmentId],
+    );
+  });
+
+  void _finish(String enrollmentId, EnrollmentState target, LocalDate today) =>
+      _transaction(() {
+        final e = _require(enrollmentId);
+        if (e.state.isTerminal) throw StateError('already ${e.state.name}');
+        if (target == EnrollmentState.completed &&
+            e.state != EnrollmentState.active &&
+            e.state != EnrollmentState.maintenance) {
+          throw StateError('cannot complete from ${e.state.name}');
+        }
+        _setState(e, target);
+        tasks.cancelUpcoming(enrollmentId, today, target.name, _uuid.v4);
+      });
 
   /// Reconciles today's generation (doc 23). Safe to call repeatedly: the
   /// unique (enrollment, card, sequence) key and one-new-card rule make it

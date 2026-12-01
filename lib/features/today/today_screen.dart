@@ -6,6 +6,7 @@ import '../../core/engine/scheduler.dart';
 import '../../data/program_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../../widgets/empty_state.dart';
+import '../calendar/calendar_screen.dart';
 import '../exercise/exercise_screen.dart';
 import '../programs/program_labels.dart';
 
@@ -76,12 +77,39 @@ class _TodayScreenState extends State<TodayScreen> {
       );
     }
     final tasks = repo.occurrencesOn(session.today);
+    final calendarButton = Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: TextButton.icon(
+        icon: const Icon(Icons.calendar_month_outlined),
+        label: Text(l10n.calendar),
+        onPressed: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                SessionScope(session: session, child: const CalendarScreen()),
+          ),
+        ),
+      ),
+    );
     if (tasks.isEmpty) {
-      return EmptyState(title: l10n.todayEmptyTitle, body: l10n.todayEmptyBody);
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(AppTheme.spacing),
+            child: calendarButton,
+          ),
+          Expanded(
+            child: EmptyState(
+              title: l10n.todayEmptyTitle,
+              body: l10n.todayEmptyBody,
+            ),
+          ),
+        ],
+      );
     }
     return ListView(
       padding: const EdgeInsets.all(AppTheme.spacing * 2),
       children: [
+        calendarButton,
         for (final task in tasks) _TaskTile(session: session, task: task),
       ],
     );
