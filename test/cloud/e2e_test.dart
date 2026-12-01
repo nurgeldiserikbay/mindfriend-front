@@ -10,7 +10,14 @@ import 'package:mindfriend/cloud/cloud_api.dart';
 import 'package:mindfriend/cloud/cloud_auth.dart';
 import 'package:mindfriend/cloud/cloud_config.dart';
 import 'package:mindfriend/cloud/credentials.dart';
+import 'package:mindfriend/cloud/sync_engine.dart';
+import 'package:mindfriend/core/time/local_date.dart';
+import 'package:mindfriend/data/program_repository.dart';
+import 'package:mindfriend/data/review_repository.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
+
+import '../core/fixtures.dart';
+import '../data/db_test_utils.dart';
 
 /// Against a locally running mindfriend-back (development mailer). Skipped
 /// unless MF_E2E_URL and MF_E2E_OUTBOX are set; see docs/s4-05-cloud-client.md.
@@ -30,16 +37,32 @@ String lastCode(String email) {
 }
 
 late CloudApi api;
-late CredentialStore store;
+late CredentialStore _store;
+CredentialStore get store => _store;
 
-Future<CloudSession> signIn(String email) async {
+Future<CloudSession> signIn(
+  String email, {
+  String ws = 'ws',
+  CredentialStore? on,
+}) async {
+  final store = on ?? _store;
   final auth = CloudAuth(api);
   final device = await store.deviceId();
-  final challenge = await auth.requestCode(
-    email: email,
-    deviceId: device,
-    idempotencyKey: CloudApi.newKey(),
-  );
+  String challenge;
+  while (true) {
+    try {
+      challenge = await auth.requestCode(
+        email: email,
+        deviceId: device,
+        idempotencyKey: CloudApi.newKey(),
+      );
+      break;
+    } on CloudError catch (e) {
+      // Resend cooldown per e-mail (60 s): a second device waits.
+      if (e.status != 429 || e.retryAfter == null) rethrow;
+      await Future<void>.delayed(e.retryAfter! + const Duration(seconds: 1));
+    }
+  }
   final outcome = await auth.verify(
     challengeId: challenge,
     code: lastCode(email),
@@ -54,11 +77,11 @@ Future<CloudSession> signIn(String email) async {
       idempotencyKey: CloudApi.newKey(),
     ),
   };
-  await store.write('ws', grant.credentials);
+  await store.write(ws, grant.credentials);
   return CloudSession(
     api: api,
     store: store,
-    workspaceId: 'ws',
+    workspaceId: ws,
     deviceId: device,
     initial: grant,
   );
@@ -74,7 +97,7 @@ void main() {
       ),
       client: http.Client(),
     );
-    store = CredentialStore(InMemoryKeyStore());
+    _store = CredentialStore(InMemoryKeyStore());
   });
 
   test('sign-in, refresh rotation and sign-out against the real API', () async {
@@ -105,4 +128,80 @@ void main() {
       throwsA(isA<CloudError>().having((e) => e.status, 'status', 401)),
     );
   }, skip: skip);
+
+  test(
+    'two devices of one account exchange check-ins',
+    () async {
+      location('Asia/Almaty');
+      final email =
+          'sync-${DateTime.now().microsecondsSinceEpoch}@example.test';
+      final day = LocalDate(2026, 11, 30);
+
+      Future<(SyncEngine, ReviewRepository, ConsentClient)> device(
+        String name,
+      ) async {
+        final manager = testManager();
+        addTearDown(manager.close);
+        final s = await signIn(
+          email,
+          ws: name,
+          on: CredentialStore(InMemoryKeyStore()),
+        );
+        final db = (await manager.createAccount(s.workspaceId)).db;
+        final programs = ProgramRepository(
+          db,
+          catalog: loadCatalog(),
+          now: () => 0,
+          publicBuild: false,
+        )..installCatalog();
+        return (
+          SyncEngine(db, s, deviceId: s.deviceId),
+          ReviewRepository(db, programs: programs, now: () => 0),
+          ConsentClient(db, s, now: () => 0),
+        );
+      }
+
+      final (syncA, reviewsA, consentsA) = await device('a');
+      reviewsA.recordCheckIn(
+        'perceived_tension',
+        3,
+        date: day,
+        timezone: 'Asia/Almaty',
+      );
+      await consentsA.set(
+        CloudPurpose.sync,
+        grant: true,
+        policyVersion: 'dev',
+        idempotencyKey: CloudApi.newKey(),
+        includeExisting: true,
+      );
+      final up = await syncA.run();
+      expect(up.sent, 1);
+      expect(up.conflicts, 0);
+
+      final (syncB, reviewsB, consentsB) = await device('b');
+      await consentsB.set(
+        CloudPurpose.sync,
+        grant: true,
+        policyVersion: 'dev',
+        idempotencyKey: CloudApi.newKey(),
+      );
+      final down = await syncB.run();
+      expect(down.received, greaterThanOrEqualTo(1));
+      expect(reviewsB.latestCheckIn('perceived_tension', day, day), 3);
+
+      // Edit on B, pull on A.
+      reviewsB.recordCheckIn(
+        'perceived_tension',
+        1,
+        date: day,
+        timezone: 'Asia/Almaty',
+      );
+      expect((await syncB.run()).conflicts, 0);
+      await syncA.run();
+      expect(reviewsA.latestCheckIn('perceived_tension', day, day), 1);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }

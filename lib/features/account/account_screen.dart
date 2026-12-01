@@ -4,6 +4,7 @@ import '../../app/session.dart';
 import '../../app/theme.dart';
 import '../../cloud/cloud_api.dart';
 import '../../cloud/cloud_auth.dart';
+import '../../cloud/sync_engine.dart';
 import '../../data/workspace/workspace_registry.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -31,6 +32,8 @@ class AccountScreen extends StatelessWidget {
           ] else if (signedIn) ...[
             Text(l10n.accountSignedIn),
             const SizedBox(height: AppTheme.spacing),
+            const SyncSection(),
+            const Divider(height: AppTheme.spacing * 3),
             OutlinedButton(
               key: const Key('account-sign-out'),
               onPressed: () => _signOut(context, session),
@@ -314,5 +317,178 @@ class _SignInFlowState extends State<SignInFlow> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
     );
+  }
+}
+
+/// Sync consent, manual sync and conflict choices (doc 46).
+class SyncSection extends StatefulWidget {
+  const SyncSection({super.key});
+
+  @override
+  State<SyncSection> createState() => _SyncSectionState();
+}
+
+class _SyncSectionState extends State<SyncSection> {
+  bool _busy = false;
+  String? _consentKey;
+  bool? _consentKeyFor;
+  String? _message;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final session = SessionScope.maybeOf(context)!;
+    final consents = session.consents;
+    final engine = session.syncEngine;
+    if (consents == null || engine == null) return const SizedBox.shrink();
+    final on = consents.granted(CloudPurpose.sync);
+    final conflicts = engine.conflicts();
+    final last = session.lastSync;
+    String? status = _message;
+    if (session.syncError != null) {
+      status = session.syncError == 'network'
+          ? l10n.cloudErrorOffline
+          : l10n.cloudErrorGeneric;
+    } else if (status == null && last != null) {
+      status = l10n.syncDone(last.sent, last.received);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.syncTitle, style: Theme.of(context).textTheme.titleMedium),
+        SwitchListTile(
+          key: const Key('sync-consent'),
+          value: on,
+          onChanged: _busy ? null : (v) => _setConsent(session, v),
+          title: Text(l10n.syncConsent),
+          subtitle: Text(l10n.syncConsentHint),
+        ),
+        if (on)
+          OutlinedButton(
+            key: const Key('sync-now'),
+            onPressed: session.syncing || _busy
+                ? null
+                : () async {
+                    setState(() => _message = null);
+                    await session.syncNow();
+                  },
+            child: Text(l10n.syncNow),
+          ),
+        if (status != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(status, key: const Key('sync-status')),
+          ),
+        if (conflicts.isNotEmpty) ...[
+          const SizedBox(height: AppTheme.spacing),
+          Text(
+            l10n.syncConflictsTitle,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          for (final c in conflicts)
+            Card(
+              key: Key('conflict-${c.entityId}'),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(l10n.syncConflictBody),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          key: Key('keep-mine-${c.entityId}'),
+                          onPressed: () {
+                            engine.keepMine(c.operationId);
+                            setState(() {});
+                          },
+                          child: Text(l10n.syncKeepMine),
+                        ),
+                        if (c.remote != null)
+                          TextButton(
+                            key: Key('use-cloud-${c.entityId}'),
+                            onPressed: () {
+                              engine.useCloud(c.operationId);
+                              session.changed();
+                            },
+                            child: Text(l10n.syncUseCloud),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _setConsent(AppSession session, bool grant) async {
+    final l10n = AppLocalizations.of(context);
+    final consents = session.consents!;
+    var includeExisting = false;
+    final existing = grant ? consents.pendingExisting() : 0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: Text(grant ? l10n.syncGrantTitle : l10n.syncRevokeTitle),
+          content: grant
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(l10n.syncConsentHint),
+                    if (existing > 0)
+                      CheckboxListTile(
+                        key: const Key('sync-include-existing'),
+                        value: includeExisting,
+                        onChanged: (v) =>
+                            setDialog(() => includeExisting = v ?? false),
+                        title: Text(l10n.syncIncludeExisting(existing)),
+                      ),
+                  ],
+                )
+              : Text(l10n.syncRevokeBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+            ),
+            FilledButton(
+              key: const Key('sync-consent-confirm'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    // One key per intent; a different decision is a different intent.
+    if (_consentKeyFor != grant) _consentKey = null;
+    _consentKeyFor = grant;
+    final key = _consentKey ??= CloudApi.newKey();
+    try {
+      await consents.set(
+        CloudPurpose.sync,
+        grant: grant,
+        policyVersion: session.cloudApi!.config.privacyVersion,
+        idempotencyKey: key,
+        includeExisting: includeExisting,
+      );
+      _consentKey = null;
+      if (grant) await session.syncNow();
+    } on CloudError catch (e) {
+      // Not recorded locally: the server did not acknowledge it.
+      _message = e.isNetwork ? l10n.cloudErrorOffline : l10n.cloudErrorGeneric;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 }

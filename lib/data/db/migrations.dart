@@ -93,6 +93,20 @@ CREATE TABLE catalog_state(
 );
 ''';
 
+/// Cloud sync bookkeeping (S4-05b): per entity, the local revision last
+/// reconciled with the server, the server revision, and the last server
+/// payload (kept to resolve a conflict). Not in the shared SQLite draft.
+const String _syncV7 = r'''
+CREATE TABLE sync_shadow(
+  entity TEXT NOT NULL CHECK(entity IN ('observation','check_in')),
+  id TEXT NOT NULL,
+  local_revision INTEGER NOT NULL CHECK(local_revision >= 0),
+  server_revision INTEGER NOT NULL CHECK(server_revision >= 0),
+  remote_payload TEXT,
+  PRIMARY KEY(entity, id)
+);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -105,6 +119,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   const Migration(4, 'safety hold operations', _safetyV4),
   const Migration(5, 'restriction schedules', _restrictionsV5),
   const Migration(6, 'signed catalog state', _catalogV6),
+  const Migration(7, 'sync shadow', _syncV7),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;

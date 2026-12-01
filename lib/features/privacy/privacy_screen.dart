@@ -59,7 +59,12 @@ class PrivacyScreen extends StatelessWidget {
           for (final p in purposes)
             ListTile(
               title: Text(p),
-              trailing: Text(l10n.consentOff),
+              trailing: Text(
+                p == l10n.consentSync &&
+                        (session.consents?.granted('sync') ?? false)
+                    ? l10n.consentOn
+                    : l10n.consentOff,
+              ),
               dense: true,
             ),
           Text(l10n.privacyConsentsNote, style: theme.textTheme.bodySmall),

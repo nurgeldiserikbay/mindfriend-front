@@ -221,4 +221,60 @@ void main() {
     );
     expect(find.byKey(const Key('account-verify')), findsOneWidget);
   });
+
+  testWidgets('sync consent: explicit choice about existing entries', (
+    tester,
+  ) async {
+    final cloud = _cloud();
+    var rev = 0;
+    cloud.routes['POST /v1/consents'] = (_) => json(200, {
+      'data': {'id': 'k', 'revision': ++rev},
+    });
+    cloud.routes['POST /v1/auth/refresh'] = (_) => json(200, tokens());
+    cloud.routes['POST /v1/sync'] = (c) => json(200, {
+      'data': {
+        'cursor': 'c1',
+        'hasMore': false,
+        'resetRequired': false,
+        'results': [
+          for (final ch
+              in (c.body!['changes']! as List).cast<Map<String, Object?>>())
+            {
+              'operationId': ch['operationId'],
+              'status': 'applied',
+              'revision': 1,
+            },
+        ],
+        'changes': [],
+      },
+    });
+    final session = await pumpSessionApp(
+      tester,
+      locale: const Locale('en'),
+      cloudApi: cloud.api,
+    );
+    await _signIn(tester);
+    session.reviews!.recordCheckIn(
+      'perceived_tension',
+      2,
+      date: session.today,
+      timezone: 'Asia/Almaty',
+    );
+    await _openAccount(tester);
+    await _tap(tester, find.byKey(const Key('sync-consent')));
+    expect(find.text('Also send entries recorded earlier (1)'), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('sync-include-existing')));
+    await _tap(tester, find.byKey(const Key('sync-consent-confirm')));
+    expect(session.consents!.granted('sync'), isTrue);
+    final sent = cloud.to('/v1/sync').single.body!['changes']! as List;
+    expect(sent, hasLength(1));
+    expect(find.byKey(const Key('sync-status')), findsOneWidget);
+    expect(find.text('Synced: 1 sent, 0 received.'), findsOneWidget);
+
+    // Revoke: no more uploads.
+    await _tap(tester, find.byKey(const Key('sync-consent')));
+    await _tap(tester, find.byKey(const Key('sync-consent-confirm')));
+    expect(session.consents!.granted('sync'), isFalse);
+    expect(cloud.to('/v1/consents').last.body!['decision'], 'revoke');
+  });
 }

@@ -329,5 +329,19 @@
   "cloudErrorOffline": "No connection. Local data is fine; try again later.",
   "cloudErrorCode": "The code is wrong or expired. Request a new one.",
   "cloudErrorThrottled": "Too many attempts. Please wait a little.",
-  "cloudErrorGeneric": "The action failed. Try again later."
+  "cloudErrorGeneric": "The action failed. Try again later.",
+  "consentOn": "On",
+  "syncTitle": "Sync",
+  "syncConsent": "Keep a cloud copy and sync",
+  "syncConsentHint": "Observations and check-in answers are sent. The journal stays on this device only.",
+  "syncIncludeExisting": "Also send entries recorded earlier ({count})",
+  "syncGrantTitle": "Turn on sync?",
+  "syncRevokeTitle": "Turn off sync?",
+  "syncRevokeBody": "Unsent changes will not be sent. Data on this device and already in the cloud stays.",
+  "syncNow": "Sync now",
+  "syncDone": "Synced: {sent} sent, {received} received.",
+  "syncConflictsTitle": "Differences",
+  "syncConflictBody": "This entry changed both here and in the cloud. Choose which version to keep.",
+  "syncKeepMine": "Keep mine",
+  "syncUseCloud": "Use cloud version"
 }
