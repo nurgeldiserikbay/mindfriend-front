@@ -67,6 +67,13 @@ class SafetyRepository {
       [epoch, now()],
     );
     _record(operationId, 'activate', source.db, epoch);
+    // HOLD-06: restrictions switch off and never come back by themselves.
+    _db.execute(
+      'UPDATE safety_control SET disable_epoch = disable_epoch + 1 WHERE id = 1',
+    );
+    _db.execute(
+      "UPDATE restriction_rule SET state = 'disabled', revision = revision + 1 WHERE state = 'authorized'",
+    );
     final e = programs.currentEnrollment();
     if (e != null) {
       if (e.state == EnrollmentState.baseline ||

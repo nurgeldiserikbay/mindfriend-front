@@ -65,6 +65,21 @@ CREATE TABLE safety_operation(
 );
 ''';
 
+/// Reminder-mode restriction windows (doc 25). The shared `restriction_rule`
+/// lacks schedule, timezone and the end-reminder choice (contract gap C29);
+/// they live in `schedule` JSON. Rule reminders have their own job table
+/// because `notification_job` references task occurrences.
+const String _restrictionsV5 = r'''
+ALTER TABLE restriction_rule ADD COLUMN schedule TEXT;
+CREATE TABLE rule_reminder_job(
+  id TEXT PRIMARY KEY,
+  rule_id TEXT NOT NULL REFERENCES restriction_rule(id),
+  revision INTEGER NOT NULL,
+  scheduled_at INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('pending','scheduled','cancelled','failed'))
+);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -75,6 +90,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   const Migration(2, 'enrollment plan and transitions', _planTablesV2),
   const Migration(3, 'pause resume target', _pauseV3),
   const Migration(4, 'safety hold operations', _safetyV4),
+  const Migration(5, 'restriction schedules', _restrictionsV5),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;

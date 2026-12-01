@@ -8,6 +8,7 @@ class ReminderCandidate {
     required this.localDate,
     required this.localMinute,
     required this.utcMillis,
+    this.kind = 'coaching',
   });
 
   final String occurrenceId;
@@ -15,6 +16,10 @@ class ReminderCandidate {
   final LocalDate localDate;
   final int localMinute;
   final int utcMillis;
+
+  /// `coaching` (task reminder) or `rule` (restriction window, doc 25).
+  /// Both share the daily limit and quiet hours (BR-16, REM-02).
+  final String kind;
 }
 
 /// BR-16 / doc 23 Notification policy: opt-in, at most [maxPerDay] coaching
@@ -37,7 +42,10 @@ List<ReminderCandidate> selectReminders({
   for (final c in sorted) {
     if (c.utcMillis <= nowUtc) continue;
     if (isQuiet(c.localMinute)) continue;
-    if (!seen.add('${c.occurrenceId}#${c.revision}')) continue;
+    final key = c.kind == 'coaching'
+        ? '${c.occurrenceId}#${c.revision}'
+        : '${c.kind}:${c.occurrenceId}#${c.revision}@${c.utcMillis}';
+    if (!seen.add(key)) continue;
     final count = perDay[c.localDate] ?? 0;
     if (count >= maxPerDay) continue;
     perDay[c.localDate] = count + 1;
