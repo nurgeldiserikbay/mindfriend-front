@@ -1,0 +1,65 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/app.dart';
+import '../../app/theme.dart';
+import '../../l10n/app_localizations.dart';
+
+/// U16 Settings (language part). Timezone/notifications arrive later.
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final settings = SettingsScope.of(context);
+    final options = <(Locale?, String)>[
+      (null, l10n.languageSystem),
+      (const Locale('ru'), l10n.languageRu),
+      (const Locale('kk'), l10n.languageKk),
+      (const Locale('en'), l10n.languageEn),
+    ];
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: AppTheme.spacing),
+      children: [
+        _SectionHeader(l10n.settingsLanguage),
+        RadioGroup<Locale?>(
+          groupValue: settings.locale,
+          onChanged: settings.setLocale,
+          child: Column(
+            children: [
+              for (final (locale, label) in options)
+                RadioListTile<Locale?>(value: locale, title: Text(label)),
+            ],
+          ),
+        ),
+        const Divider(),
+        _SectionHeader(l10n.settingsAbout),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppTheme.spacing * 2),
+          child: Text(l10n.settingsAboutBody),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTheme.spacing * 2,
+        AppTheme.spacing * 2,
+        AppTheme.spacing * 2,
+        AppTheme.spacing,
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+      ),
+    );
+  }
+}
