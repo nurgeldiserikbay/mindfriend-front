@@ -1,16 +1,28 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/app_localizations.dart';
+import '../features/onboarding/onboarding_flow.dart';
+import '../features/storage/storage_problem_screen.dart';
+import '../l10n/app_localizations.dart' show AppLocalizations;
 import 'home_shell.dart';
+import 'session.dart';
 import 'settings_controller.dart';
 import 'theme.dart';
 
 class MindFriendApp extends StatelessWidget {
-  const MindFriendApp({super.key, required this.settings, this.home});
+  const MindFriendApp({
+    super.key,
+    required this.settings,
+    this.session,
+    this.home,
+  });
 
   final SettingsController settings;
 
-  /// Test hook; defaults to the main shell.
+  /// Drives onboarding/storage states. When null (widget tests of single
+  /// screens) [home] or the main shell is shown directly.
+  final AppSession? session;
+
+  /// Test hook; overrides the session-driven root.
   final Widget? home;
 
   @override
@@ -36,7 +48,11 @@ class MindFriendApp extends StatelessWidget {
             }
             return supported.first;
           },
-          home: home ?? const HomeShell(),
+          home:
+              home ??
+              (session == null
+                  ? const HomeShell()
+                  : _SessionRoot(session: session!)),
         ),
       ),
     );
@@ -55,5 +71,33 @@ class SettingsScope extends InheritedNotifier<SettingsController> {
     final scope = context.dependOnInheritedWidgetOfExactType<SettingsScope>();
     assert(scope != null, 'SettingsScope not found');
     return scope!.notifier!;
+  }
+}
+
+class _SessionRoot extends StatelessWidget {
+  const _SessionRoot({required this.session});
+
+  final AppSession session;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: session,
+      builder: (context, _) => switch (session.status) {
+        SessionStatus.loading => Scaffold(
+          body: Center(
+            child: Semantics(
+              label: AppLocalizations.of(context).storageLoading,
+              child: const CircularProgressIndicator(),
+            ),
+          ),
+        ),
+        SessionStatus.onboarding => OnboardingFlow(
+          onAdultConfirmed: session.completeEligibility,
+        ),
+        SessionStatus.ready => const HomeShell(),
+        _ => StorageProblemScreen(session: session),
+      },
+    );
   }
 }
