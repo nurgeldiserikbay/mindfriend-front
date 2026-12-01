@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 abstract interface class KeyStore {
   Future<Uint8List?> read(String workspaceId);
   Future<void> write(String workspaceId, Uint8List key);
+  Future<void> delete(String workspaceId);
 }
 
 Uint8List generateDatabaseKey([Random? random]) {
@@ -39,6 +40,10 @@ class SecureKeyStore implements KeyStore {
   @override
   Future<void> write(String workspaceId, Uint8List key) =>
       _storage.write(key: _name(workspaceId), value: base64Encode(key));
+
+  @override
+  Future<void> delete(String workspaceId) =>
+      _storage.delete(key: _name(workspaceId));
 }
 
 /// Test double; also documents the contract.
@@ -51,4 +56,7 @@ class InMemoryKeyStore implements KeyStore {
   @override
   Future<void> write(String workspaceId, Uint8List key) async =>
       keys[workspaceId] = key;
+
+  @override
+  Future<void> delete(String workspaceId) async => keys.remove(workspaceId);
 }

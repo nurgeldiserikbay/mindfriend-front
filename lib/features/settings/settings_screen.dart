@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app.dart';
+import '../../app/session.dart';
+import '../privacy/privacy_screen.dart';
 import '../../app/theme.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -33,6 +35,15 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
         const Divider(),
+        _SectionHeader(l10n.settingsReminders),
+        SwitchListTile(
+          key: const Key('reminders-toggle'),
+          value: settings.reminders,
+          onChanged: (on) => _setReminders(context, on),
+          title: Text(l10n.settingsRemindersTitle),
+          subtitle: Text(l10n.settingsRemindersHint),
+        ),
+        const Divider(),
         _SectionHeader(l10n.settingsSafety),
         SwitchListTile(
           key: const Key('safety-question-toggle'),
@@ -41,6 +52,18 @@ class SettingsScreen extends StatelessWidget {
           title: Text(l10n.settingsSafetyQuestion),
           subtitle: Text(l10n.settingsSafetyQuestionHint),
         ),
+        if (SessionScope.maybeOf(context)?.database != null) ...[
+          const Divider(),
+          ListTile(
+            key: const Key('open-privacy'),
+            leading: const Icon(Icons.lock_outline),
+            title: Text(l10n.privacyTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()),
+            ),
+          ),
+        ],
         const Divider(),
         _SectionHeader(l10n.settingsAbout),
         Padding(
@@ -50,6 +73,27 @@ class SettingsScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Opt-in asks the OS for permission first; a refusal keeps reminders off.
+Future<void> _setReminders(BuildContext context, bool on) async {
+  final l10n = AppLocalizations.of(context);
+  final settings = SettingsScope.of(context);
+  final session = SessionScope.maybeOf(context);
+  if (on) {
+    final granted =
+        await session?.reminderPlatform.requestPermission() ?? false;
+    if (!granted) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(l10n.remindersPermissionDenied)),
+        );
+      }
+      return;
+    }
+  }
+  settings.setReminders(on);
+  session?.changed();
 }
 
 class _SectionHeader extends StatelessWidget {

@@ -13,6 +13,9 @@ class SettingsRepository {
   /// SIG-B opt-in: ask the safety question in the check-in (doc 54).
   static const keySafetyQuestion = 'safety_question';
 
+  /// Coaching reminders opt-in (BR-16); off until the user enables them.
+  static const keyReminders = 'reminders';
+
   /// BR-01: only the fact and time of adult confirmation; never a birth date.
   static const keyAdultConfirmedAt = 'adult_confirmed_at';
 

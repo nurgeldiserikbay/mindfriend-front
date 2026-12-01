@@ -18,6 +18,7 @@ class SettingsController extends ChangeNotifier {
   Locale? _locale;
   SupportCountry? _country;
   bool _safetyQuestion = false;
+  bool _reminders = false;
   SettingsRepository? _repository;
 
   /// Binds to a workspace. Values chosen before the workspace existed are
@@ -28,6 +29,7 @@ class SettingsController extends ChangeNotifier {
     final storedCountry = repository.get(SettingsRepository.keySupportCountry);
     _safetyQuestion =
         repository.get(SettingsRepository.keySafetyQuestion) == 'true';
+    _reminders = repository.get(SettingsRepository.keyReminders) == 'true';
     if (storedLocale == null && storedCountry == null) {
       _persist();
       return;
@@ -45,6 +47,7 @@ class SettingsController extends ChangeNotifier {
     _locale = null;
     _country = null;
     _safetyQuestion = false;
+    _reminders = false;
     notifyListeners();
   }
 
@@ -61,6 +64,15 @@ class SettingsController extends ChangeNotifier {
 
   /// Off by default; only an explicit user choice enables SIG-B.
   bool get safetyQuestion => _safetyQuestion;
+
+  bool get reminders => _reminders;
+
+  void setReminders(bool value) {
+    if (value == _reminders) return;
+    _reminders = value;
+    _repository?.set(SettingsRepository.keyReminders, value ? 'true' : null);
+    notifyListeners();
+  }
 
   void setSafetyQuestion(bool value) {
     if (value == _safetyQuestion) return;
