@@ -139,3 +139,23 @@ Tests: widget tests for re-auth + export + download and for deletion;
 against a local back with the worker: export prepared and downloaded
 (zip), export request replay, deletion revokes the session. The local
 back needs an initialised deletion ledger file (deployment step).
+
+## S5-02d: signed catalog download
+
+- `lib/cloud/catalog_client.dart`: `GET /v1/catalog` (public, no token,
+  nothing about the user is sent), `If-None-Match` from the last applied
+  sequence, 304 means nothing new. The envelope is verified on the device
+  with `CatalogVerifier` before anything is read; releases not newer than
+  the last one are ignored.
+- Keys: `pinnedContentKeys` is still empty (key custody is an owner
+  decision, INF07). Non-public builds can add development keys with
+  `--dart-define=MF_CONTENT_KEYS='{"<key id>":"<SPKI base64>"}'`; public
+  builds ignore it. With no keys nothing is fetched.
+- `AppSession.refreshCatalog` runs once after the app opens a workspace,
+  only with a cloud address and keys, and applies the release with
+  `CatalogRepository.apply` (revocations stop new tasks, UX18). Failures
+  are recorded as a code and never affect local use. Card bodies are still
+  not in the catalog (C60), so packages stay the bundled ones.
+
+Tests: `test/cloud/catalog_client_test.dart` (keys, 304, older release,
+unknown key, tampered body, revocation applied through the session).

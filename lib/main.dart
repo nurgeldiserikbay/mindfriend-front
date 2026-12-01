@@ -12,6 +12,7 @@ import 'app/app.dart';
 import 'app/build_config.dart';
 import 'app/session.dart';
 import 'app/settings_controller.dart';
+import 'cloud/catalog_client.dart';
 import 'cloud/cloud_api.dart';
 import 'cloud/cloud_config.dart';
 import 'cloud/credentials.dart';
@@ -51,6 +52,7 @@ Future<void> main() async {
     // No cloud address in the build: no client, no account screen, no traffic.
     cloudApi: cloud.enabled ? CloudApi(cloud) : null,
     credentials: cloud.enabled ? CredentialStore(keyStore) : null,
+    contentKeys: contentKeys(publicBuild: BuildConfig.isPublicBuild),
   );
   runApp(MindFriendApp(settings: settings, session: session));
   unawaited(session.start());
