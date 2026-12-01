@@ -8,6 +8,7 @@ import '../../cloud/guest_import.dart';
 import '../../cloud/sync_engine.dart';
 import '../../data/workspace/workspace_registry.dart';
 import '../../l10n/app_localizations.dart';
+import 'cloud_data_section.dart';
 
 /// U18 Account: e-mail code sign-in, explicit terms for a new account
 /// (UX28), sign-out with a separate local retention choice (doc 27).
@@ -35,6 +36,8 @@ class AccountScreen extends StatelessWidget {
             const SizedBox(height: AppTheme.spacing),
             const SyncSection(),
             const GuestImportSection(),
+            const Divider(height: AppTheme.spacing * 3),
+            const CloudDataSection(),
             const Divider(height: AppTheme.spacing * 3),
             OutlinedButton(
               key: const Key('account-sign-out'),

@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../cloud/cloud_api.dart';
 import '../cloud/cloud_auth.dart';
 import '../cloud/credentials.dart';
+import '../cloud/account_client.dart';
 import '../cloud/guest_import.dart';
 import '../cloud/sync_engine.dart';
 import '../core/catalog/catalog.dart';
@@ -137,14 +138,36 @@ class AppSession extends ChangeNotifier {
     return n;
   }
 
+  AccountClient? _account;
+
+  /// Cloud export and account deletion of the open account workspace.
+  AccountClient? get accountClient => _account;
+
+  /// After `DELETE /v1/me` succeeded: every server session is revoked, so
+  /// the credential goes; the local copy is kept or deleted as chosen, then
+  /// the guest workspace (or onboarding) opens.
+  Future<void> accountDeleted({required bool deleteLocalCopy}) async {
+    final id = _database?.workspaceId;
+    _wireCloud(null);
+    if (id != null) await credentials?.delete(id);
+    if (deleteLocalCopy) {
+      await deleteLocalData();
+    } else {
+      close();
+    }
+    await _openGuestOrOnboarding();
+  }
+
   void _wireCloud(CloudSession? cloud) {
     _cloud = cloud;
     _sync = null;
     _consents = null;
+    _account = null;
     final db = _database?.db;
     if (cloud == null || db == null) return;
     _sync = SyncEngine(db, cloud, deviceId: cloud.deviceId);
     _consents = ConsentClient(db, cloud, now: now);
+    _account = AccountClient(cloud);
   }
 
   /// Kind of the open workspace: 'guest' or 'account'.
@@ -430,6 +453,7 @@ class AppSession extends ChangeNotifier {
   void close() {
     _sync = null;
     _consents = null;
+    _account = null;
     manager.close();
     _database = null;
     _programs = null;
