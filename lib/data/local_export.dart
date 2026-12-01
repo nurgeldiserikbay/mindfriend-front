@@ -18,6 +18,8 @@ const exportTables = [
   'proposal',
   'safety_control',
   'safety_operation',
+  'consent',
+  'restriction_rule',
 ];
 
 /// Readable export of everything the user created, including decrypted

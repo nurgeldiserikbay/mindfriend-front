@@ -9,9 +9,13 @@ class FakeReminderPlatform implements ReminderPlatform {
   final Map<int, int> scheduled = {};
   final List<int> cancelled = [];
   final List<String> bodies = [];
+  int permissionRequests = 0;
 
   @override
-  Future<bool> requestPermission() async => grant;
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return grant;
+  }
 
   @override
   Future<void> schedule(

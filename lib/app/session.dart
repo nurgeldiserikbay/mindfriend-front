@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../core/catalog/catalog.dart';
+import '../core/engine/notification_policy.dart';
+import '../core/restrictions/restriction_rules.dart';
 import '../core/safety/safety_resources.dart';
 import '../core/time/local_date.dart';
 import '../core/time/zoned_time.dart';
@@ -13,6 +15,7 @@ import '../data/notification_sync.dart';
 import '../l10n/app_localizations.dart';
 import '../platform/reminder_platform.dart';
 import '../data/program_repository.dart';
+import '../data/restriction_repository.dart';
 import '../data/review_repository.dart';
 import '../data/safety_repository.dart';
 import '../data/settings_repository.dart';
@@ -59,6 +62,12 @@ class AppSession extends ChangeNotifier {
   final ReminderPlatform reminderPlatform;
   final int Function() now;
   NotificationSync? _notifications;
+  NotificationSync? _ruleNotifications;
+
+  RestrictionRepository? _restrictions;
+
+  /// Reminder-mode restriction windows (doc 25); device-local.
+  RestrictionRepository? get restrictions => _restrictions;
 
   ProgramRepository? _programs;
 
@@ -92,23 +101,47 @@ class AppSession extends ChangeNotifier {
     unawaited(syncReminders());
   }
 
-  /// Brings OS reminders in line with the database: none without opt-in,
-  /// none under safety hold, quiet hours and daily limits respected.
+  /// Brings OS reminders in line with the database: coaching reminders only
+  /// with opt-in, rule reminders only for authorized rules, none under safety
+  /// hold; both share quiet hours and the daily limit (BR-16, REM-02).
   Future<void> syncReminders() async {
     final sync = _notifications;
+    final ruleSync = _ruleNotifications;
     final programs = _programs;
-    if (sync == null || programs == null) return;
+    final restrictions = _restrictions;
+    if (sync == null || ruleSync == null || programs == null) return;
     final windows = programs.currentEnrollment()?.windows;
-    final desired = programs.tasks.desiredReminders(
-      optedIn: settings.reminders,
+    final selected = selectReminders(
+      optedIn: true,
       safetyHold: programs.safetyHold,
+      nowUtc: now(),
       isQuiet: windows?.isQuiet ?? (_) => false,
+      candidates: [
+        if (settings.reminders) ...programs.tasks.reminderCandidates(),
+        if (restrictions != null)
+          ...ruleReminders(
+            [for (final r in restrictions.rules()) r.snapshot],
+            nowUtc: now(),
+            deviceTimezone: timezoneName,
+          ),
+      ],
     );
     final l10n = lookupAppLocalizations(settings.locale ?? const Locale('ru'));
     await sync.reconcile(
-      desired,
+      [
+        for (final c in selected)
+          if (c.kind != ruleReminderKind) c,
+      ],
       title: l10n.appTitle,
       body: l10n.reminderBody,
+    );
+    await ruleSync.reconcile(
+      [
+        for (final c in selected)
+          if (c.kind == ruleReminderKind) c,
+      ],
+      title: l10n.appTitle,
+      body: l10n.ruleReminderBody,
     );
   }
 
@@ -118,6 +151,7 @@ class AppSession extends ChangeNotifier {
     if (sync != null) {
       await sync.reconcile(const [], title: '', body: '');
     }
+    await _ruleNotifications?.reconcile(const [], title: '', body: '');
     await manager.deleteCurrent();
     _database = null;
     _programs = null;
@@ -125,6 +159,8 @@ class AppSession extends ChangeNotifier {
     _journal = null;
     _safety = null;
     _notifications = null;
+    _ruleNotifications = null;
+    _restrictions = null;
     settings.detach();
     _set(SessionStatus.onboarding);
   }
@@ -175,6 +211,8 @@ class AppSession extends ChangeNotifier {
     _journal = null;
     _safety = null;
     _notifications = null;
+    _ruleNotifications = null;
+    _restrictions = null;
     settings.detach();
   }
 
@@ -190,6 +228,14 @@ class AppSession extends ChangeNotifier {
     _reviews = ReviewRepository(database.db, programs: _programs!, now: now);
     _safety = SafetyRepository(database.db, programs: _programs!, now: now);
     _notifications = NotificationSync(database.db, reminderPlatform, now: now);
+    _ruleNotifications = NotificationSync(
+      database.db,
+      reminderPlatform,
+      now: now,
+      table: 'rule_reminder_job',
+      refColumn: 'rule_id',
+    );
+    _restrictions = RestrictionRepository(database.db, now: now);
     _journal = JournalRepository(
       database.db,
       key: database.journalKey,

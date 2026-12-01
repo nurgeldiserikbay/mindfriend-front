@@ -10,15 +10,25 @@ import '../platform/reminder_platform.dart';
 /// recorded in `notification_job` (doc 28). Runs after commits, never
 /// inside a transaction; the database stays the source of truth (BR-16).
 class NotificationSync {
-  NotificationSync(this._db, this._platform, {required this.now});
+  NotificationSync(
+    this._db,
+    this._platform, {
+    required this.now,
+    this.table = 'notification_job',
+    this.refColumn = 'occurrence_id',
+  });
 
+  /// Job table: `notification_job` for task reminders, `rule_reminder_job`
+  /// for restriction windows.
+  final String table;
+  final String refColumn;
   final Database _db;
   final ReminderPlatform _platform;
   final int Function() now;
   Future<void> _last = Future.value();
 
-  static String jobId(String occurrenceId, int revision) =>
-      '$occurrenceId#$revision';
+  static String jobId(ReminderCandidate c) =>
+      '${c.kind}:${c.occurrenceId}#${c.revision}@${c.utcMillis}';
 
   /// Stable 31-bit OS id for a job.
   static int osId(String jobId) => int.parse(
@@ -38,12 +48,10 @@ class NotificationSync {
     String title,
     String body,
   ) async {
-    final wanted = {
-      for (final d in desired) jobId(d.occurrenceId, d.revision): d,
-    };
+    final wanted = {for (final d in desired) jobId(d): d};
     final active = {
       for (final r in _db.select(
-        "SELECT id FROM notification_job WHERE status IN ('pending','scheduled')",
+        "SELECT id FROM $table WHERE status IN ('pending','scheduled')",
       ))
         r['id'] as String,
     };
@@ -55,7 +63,7 @@ class NotificationSync {
       if (active.contains(entry.key)) continue;
       final c = entry.value;
       _db.execute(
-        'INSERT OR REPLACE INTO notification_job(id, occurrence_id, revision, scheduled_at, status) '
+        'INSERT OR REPLACE INTO $table(id, $refColumn, revision, scheduled_at, status) '
         "VALUES (?, ?, ?, ?, 'pending')",
         [entry.key, c.occurrenceId, c.revision, c.utcMillis],
       );
@@ -68,8 +76,6 @@ class NotificationSync {
     }
   }
 
-  void _setStatus(String id, String status) => _db.execute(
-    'UPDATE notification_job SET status = ? WHERE id = ?',
-    [status, id],
-  );
+  void _setStatus(String id, String status) =>
+      _db.execute('UPDATE $table SET status = ? WHERE id = ?', [status, id]);
 }

@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/safety/safety_resources.dart';
 import '../../data/safety_repository.dart';
 import '../../l10n/app_localizations.dart';
+import '../restrictions/restrictions_screen.dart';
 import '../safety/hold_widgets.dart';
 
 /// App-bar entry to U15. Opening support is NOT a danger signal (doc 54):
@@ -109,6 +110,11 @@ class SupportScreen extends StatelessWidget {
             if (session?.safety != null) ...[
               const SizedBox(height: AppTheme.spacing * 3),
               _SignalSection(session: session!),
+            ],
+            // U15: the emergency off for restrictions is reachable from help.
+            if (session?.restrictions?.anyAuthorized ?? false) ...[
+              const SizedBox(height: AppTheme.spacing * 2),
+              DisableAllButton(session: session!),
             ],
             const SizedBox(height: AppTheme.spacing * 3),
             Text(l10n.supportNoMonitoring, style: theme.textTheme.bodyMedium),

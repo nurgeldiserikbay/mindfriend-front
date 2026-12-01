@@ -216,28 +216,31 @@ class TaskRepository {
     required bool optedIn,
     required bool safetyHold,
     required bool Function(int minute) isQuiet,
-  }) {
+  }) => selectReminders(
+    optedIn: optedIn,
+    safetyHold: safetyHold,
+    nowUtc: now(),
+    isQuiet: isQuiet,
+    candidates: reminderCandidates(),
+  );
+
+  /// Unfiltered coaching candidates; [selectReminders] applies the policy.
+  List<ReminderCandidate> reminderCandidates() {
     final rows = _db.select(
       "SELECT id, revision, local_date, intended_time, window_start FROM task_occurrence "
       "WHERE effective_status = 'planned' AND window_start IS NOT NULL AND window_start > ?",
       [now()],
     );
-    return selectReminders(
-      optedIn: optedIn,
-      safetyHold: safetyHold,
-      nowUtc: now(),
-      isQuiet: isQuiet,
-      candidates: [
-        for (final r in rows)
-          ReminderCandidate(
-            occurrenceId: r['id'] as String,
-            revision: r['revision'] as int,
-            localDate: LocalDate.parse(r['local_date'] as String),
-            localMinute: _minute(r['intended_time'] as String),
-            utcMillis: r['window_start'] as int,
-          ),
-      ],
-    );
+    return [
+      for (final r in rows)
+        ReminderCandidate(
+          occurrenceId: r['id'] as String,
+          revision: r['revision'] as int,
+          localDate: LocalDate.parse(r['local_date'] as String),
+          localMinute: _minute(r['intended_time'] as String),
+          utcMillis: r['window_start'] as int,
+        ),
+    ];
   }
 
   void _reschedule(

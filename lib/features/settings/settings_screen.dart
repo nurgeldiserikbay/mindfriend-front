@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app.dart';
 import '../../app/session.dart';
 import '../privacy/privacy_screen.dart';
+import '../restrictions/restrictions_screen.dart';
 import '../../app/theme.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -61,6 +62,17 @@ class SettingsScreen extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()),
+            ),
+          ),
+          ListTile(
+            key: const Key('open-restrictions'),
+            leading: const Icon(Icons.schedule),
+            title: Text(l10n.restrictionsTitle),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const RestrictionsScreen(),
+              ),
             ),
           ),
         ],

@@ -95,8 +95,8 @@ void main() {
   });
 
   test('OS ids are stable and positive', () {
-    final id = NotificationSync.osId('a#1');
-    expect(id, NotificationSync.osId('a#1'));
+    final id = NotificationSync.osId('coaching:a#1@1');
+    expect(id, NotificationSync.osId('coaching:a#1@1'));
     expect(id, greaterThan(0));
     expect(id, lessThan(1 << 31));
   });
