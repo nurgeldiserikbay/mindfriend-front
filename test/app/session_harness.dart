@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mindfriend/app/app.dart';
 import 'package:mindfriend/app/session.dart';
 import 'package:mindfriend/app/settings_controller.dart';
+import 'package:mindfriend/cloud/cloud_api.dart';
+import 'package:mindfriend/cloud/credentials.dart';
 import 'package:mindfriend/core/safety/safety_resources.dart';
 import 'package:mindfriend/platform/reminder_platform.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
@@ -25,17 +27,18 @@ Future<AppSession> pumpSessionApp(
   int Function()? now,
   bool publicBuild = false,
   ReminderPlatform reminderPlatform = const NoReminderPlatform(),
+  CloudApi? cloudApi,
 }) async {
   location('Asia/Almaty');
   tester.view.physicalSize =
       const Size(360, 740) * tester.view.devicePixelRatio;
   addTearDown(tester.view.resetPhysicalSize);
   final settings = SettingsController(locale: locale);
+  final keyStore = keys ?? InMemoryKeyStore();
   final session = AppSession(
-    manager: testManager(
-      dir: dir ?? tempDir(),
-      keys: keys ?? InMemoryKeyStore(),
-    ),
+    manager: testManager(dir: dir ?? tempDir(), keys: keyStore),
+    cloudApi: cloudApi,
+    credentials: cloudApi == null ? null : CredentialStore(keyStore),
     settings: settings,
     catalog: loadCatalog(),
     timezoneName: 'Asia/Almaty',

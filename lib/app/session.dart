@@ -4,6 +4,9 @@ import 'dart:async';
 
 import 'package:timezone/timezone.dart' as tz;
 
+import '../cloud/cloud_api.dart';
+import '../cloud/cloud_auth.dart';
+import '../cloud/credentials.dart';
 import '../core/catalog/catalog.dart';
 import '../core/engine/notification_policy.dart';
 import '../core/restrictions/restriction_rules.dart';
@@ -42,8 +45,136 @@ class AppSession extends ChangeNotifier {
     this.publicBuild = false,
     this.resources = SafetyResourcePackage.empty,
     this.reminderPlatform = const NoReminderPlatform(),
+    this.cloudApi,
+    this.credentials,
     int Function()? now,
   }) : now = now ?? (() => DateTime.now().toUtc().millisecondsSinceEpoch);
+
+  /// Optional cloud (doc 27). Null in builds without a cloud address: no
+  /// cloud screen is shown and nothing is sent.
+  final CloudApi? cloudApi;
+  final CredentialStore? credentials;
+
+  bool get cloudEnabled =>
+      cloudApi != null && credentials != null && cloudApi!.config.enabled;
+
+  CloudSession? _cloud;
+
+  /// Signed-in session of the open account workspace, if any.
+  CloudSession? get cloud => _cloud;
+
+  /// Kind of the open workspace: 'guest' or 'account'.
+  String? get workspaceKind => _database == null
+      ? null
+      : _database!.db.select('SELECT kind FROM workspace').first['kind']
+            as String;
+
+  /// Called after the e-mail code (and terms, for a new account). Opens the
+  /// local workspace of that account, creating it on first sign-in; guest
+  /// data stays in the guest workspace (doc 27 Guest import).
+  Future<void> completeSignIn(TokenGrant grant) async {
+    final store = credentials!;
+    final accountId = grant.credentials.accountId;
+    // Eligibility was confirmed on this device (U02); the account workspace
+    // keeps the same fact and time, and the chosen language.
+    final previous = _database == null
+        ? null
+        : SettingsRepository(_database!.db, now: now);
+    final adultAt = previous?.get(SettingsRepository.keyAdultConfirmedAt);
+    final locale = previous?.get(SettingsRepository.keyLocale);
+    final existing = await manager.accountWorkspace(accountId);
+    final LocalDatabase database;
+    if (existing != null) {
+      final r = await manager.switchTo(existing.id);
+      if (r is! Opened) {
+        _set(_statusFor(r));
+        return;
+      }
+      database = r.database;
+    } else {
+      database = await manager.createAccount(accountId);
+    }
+    await store.write(database.workspaceId, grant.credentials);
+    final repo = SettingsRepository(database.db, now: now);
+    if (repo.get(SettingsRepository.keyAdultConfirmedAt) == null) {
+      repo.set(
+        SettingsRepository.keyAdultConfirmedAt,
+        adultAt ?? now().toString(),
+      );
+    }
+    if (repo.get(SettingsRepository.keyLocale) == null && locale != null) {
+      repo.set(SettingsRepository.keyLocale, locale);
+    }
+    _cloud = CloudSession(
+      api: cloudApi!,
+      store: store,
+      workspaceId: database.workspaceId,
+      deviceId: await store.deviceId(),
+      initial: grant,
+    );
+    _attach(database);
+  }
+
+  /// Sign out of the account workspace. The local copy is kept unless the
+  /// user chose to delete it (doc 27: separate local retention choice).
+  /// Then returns to the guest workspace if there is one.
+  Future<void> signOut({required bool deleteLocalCopy}) async {
+    await _cloud?.signOut();
+    _cloud = null;
+    if (deleteLocalCopy) {
+      await deleteLocalData();
+    } else {
+      close();
+    }
+    await _openGuestOrOnboarding();
+  }
+
+  /// Opens another local workspace (guest or account).
+  Future<void> switchWorkspace(String workspaceId) async {
+    _cloud = null;
+    close();
+    final r = await manager.switchTo(workspaceId);
+    if (r is Opened) {
+      await _attachWithCloud(r.database);
+    } else {
+      _set(_statusFor(r));
+    }
+  }
+
+  Future<void> _openGuestOrOnboarding() async {
+    final state = await manager.registry.load();
+    final guest = state.workspaces.where((w) => w.kind == 'guest').firstOrNull;
+    if (guest == null) {
+      _set(SessionStatus.onboarding);
+      return;
+    }
+    await switchWorkspace(guest.id);
+  }
+
+  Future<void> _attachWithCloud(LocalDatabase database) async {
+    _cloud = null;
+    final store = credentials;
+    if (cloudEnabled && store != null) {
+      final creds = await store.read(database.workspaceId);
+      if (creds != null) {
+        _cloud = CloudSession(
+          api: cloudApi!,
+          store: store,
+          workspaceId: database.workspaceId,
+          deviceId: await store.deviceId(),
+        );
+      }
+    }
+    _attach(database);
+  }
+
+  SessionStatus _statusFor(OpenResult r) => switch (r) {
+    NoWorkspace() => SessionStatus.onboarding,
+    Opened() => SessionStatus.ready,
+    KeyUnavailable() => SessionStatus.keyUnavailable,
+    DatabaseMissing() => SessionStatus.databaseMissing,
+    MigrationFailed() => SessionStatus.migrationFailed,
+  };
 
   final WorkspaceManager manager;
   final SettingsController settings;
@@ -178,7 +309,7 @@ class AppSession extends ChangeNotifier {
       case NoWorkspace():
         _set(SessionStatus.onboarding);
       case Opened(:final database):
-        _attach(database);
+        await _attachWithCloud(database);
       case KeyUnavailable():
         _set(SessionStatus.keyUnavailable);
       case DatabaseMissing():

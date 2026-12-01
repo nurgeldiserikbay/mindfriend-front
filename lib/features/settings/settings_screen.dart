@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app.dart';
 import '../../app/session.dart';
+import '../account/account_screen.dart';
 import '../privacy/privacy_screen.dart';
 import '../restrictions/restrictions_screen.dart';
 import '../../app/theme.dart';
@@ -55,6 +56,16 @@ class SettingsScreen extends StatelessWidget {
         ),
         if (SessionScope.maybeOf(context)?.database != null) ...[
           const Divider(),
+          if (SessionScope.maybeOf(context)!.cloudEnabled)
+            ListTile(
+              key: const Key('open-account'),
+              leading: const Icon(Icons.cloud_outlined),
+              title: Text(l10n.accountTitle),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AccountScreen()),
+              ),
+            ),
           ListTile(
             key: const Key('open-privacy'),
             leading: const Icon(Icons.lock_outline),
