@@ -28,6 +28,7 @@ Future<AppSession> pumpSessionApp(
   bool publicBuild = false,
   ReminderPlatform reminderPlatform = const NoReminderPlatform(),
   CloudApi? cloudApi,
+  Map<String, String> contentKeys = const {},
 }) async {
   location('Asia/Almaty');
   tester.view.physicalSize =
@@ -38,6 +39,7 @@ Future<AppSession> pumpSessionApp(
   final session = AppSession(
     manager: testManager(dir: dir ?? tempDir(), keys: keyStore),
     cloudApi: cloudApi,
+    contentKeys: contentKeys,
     credentials: cloudApi == null ? null : CredentialStore(keyStore),
     settings: settings,
     catalog: loadCatalog(),

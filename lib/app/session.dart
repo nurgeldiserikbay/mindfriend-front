@@ -8,6 +8,9 @@ import '../cloud/cloud_api.dart';
 import '../cloud/cloud_auth.dart';
 import '../cloud/credentials.dart';
 import '../cloud/account_client.dart';
+import '../cloud/catalog_client.dart';
+import '../core/catalog/signed_release.dart' as signed;
+import '../data/catalog_repository.dart';
 import '../cloud/guest_import.dart';
 import '../cloud/sync_engine.dart';
 import '../core/catalog/catalog.dart';
@@ -50,6 +53,7 @@ class AppSession extends ChangeNotifier {
     this.reminderPlatform = const NoReminderPlatform(),
     this.cloudApi,
     this.credentials,
+    this.contentKeys = const {},
     int Function()? now,
   }) : now = now ?? (() => DateTime.now().toUtc().millisecondsSinceEpoch);
 
@@ -57,6 +61,38 @@ class AppSession extends ChangeNotifier {
   /// cloud screen is shown and nothing is sent.
   final CloudApi? cloudApi;
   final CredentialStore? credentials;
+
+  /// Content signing keys (SPKI by key id) for remote catalog releases.
+  /// Empty: no catalog is fetched.
+  final Map<String, String> contentKeys;
+
+  /// Last catalog check failure code (no user content), cleared on success.
+  String? catalogError;
+
+  /// Fetches and applies a newer signed catalog release (ADR-14): revoked
+  /// packages stop offering new tasks (UX18). Runs only in builds with a
+  /// cloud address and content keys; a failure never affects local use.
+  Future<CatalogApplied?> refreshCatalog() async {
+    final db = _database?.db;
+    if (!cloudEnabled || contentKeys.isEmpty || db == null) return null;
+    final repo = CatalogRepository(db, now: now);
+    try {
+      final release = await CatalogClient(
+        cloudApi!,
+        signed.CatalogVerifier(contentKeys),
+      ).fetch(lastSequence: repo.lastSequence);
+      catalogError = null;
+      if (release == null || !identical(db, _database?.db)) return null;
+      final applied = repo.apply(release, today: today);
+      changed();
+      return applied;
+    } on CloudError catch (e) {
+      catalogError = e.isNetwork ? 'network' : e.code;
+    } on signed.ReleaseRejected catch (e) {
+      catalogError = e.code;
+    }
+    return null;
+  }
 
   bool get cloudEnabled =>
       cloudApi != null && credentials != null && cloudApi!.config.enabled;
@@ -426,6 +462,7 @@ class AppSession extends ChangeNotifier {
         _set(SessionStatus.onboarding);
       case Opened(:final database):
         await _attachWithCloud(database);
+        unawaited(refreshCatalog());
       case KeyUnavailable():
         _set(SessionStatus.keyUnavailable);
       case DatabaseMissing():

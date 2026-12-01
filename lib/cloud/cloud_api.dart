@@ -83,6 +83,9 @@ class CloudApi {
     } on http.ClientException {
       throw const CloudError(0, 'network');
     }
+    if (res.statusCode == 304) {
+      return CloudResponse(304, null, res.headers);
+    }
     final binary =
         res.statusCode == 200 &&
         (res.headers['content-type'] ?? '').startsWith('application/zip');
