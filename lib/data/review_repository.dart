@@ -22,6 +22,14 @@ const programMeasures = {
 };
 const weeklyMeasures = ['perceived_burden', 'wellbeing_change'];
 
+/// Manual daily observation per program (doc 52). P05 has none.
+const programObservationMetrics = {
+  'P01': 'screen_minutes',
+  'P02': 'tasks_started',
+  'P03': 'focus_intervals',
+  'P04': 'routine_events',
+};
+
 class StaleProposal implements Exception {
   StaleProposal(this.reason);
 
@@ -120,6 +128,9 @@ class ReviewRepository {
     required LocalDate date,
     required String timezone,
   }) {
+    if (!programObservationMetrics.containsValue(metric)) {
+      throw ArgumentError.value(metric, 'metric', 'unknown metric'); // MET-01
+    }
     if (value != null) {
       if (value < 0) throw RangeError('negative observation');
       if (metric == 'screen_minutes') {

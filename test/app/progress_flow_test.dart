@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mindfriend/core/engine/task_transitions.dart';
 import 'package:mindfriend/core/time/local_date.dart';
+import 'package:mindfriend/features/progress/progress_screen.dart';
 
 import '../core/fixtures.dart';
 import 'session_harness.dart';
@@ -94,6 +95,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('review-propose')));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Reduce cards per day to 1.'),
+      -100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ProgressScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('Reduce cards per day to 1.'), findsOneWidget);
     expect(find.text('You said the tasks felt hard.'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('proposal-accept')));

@@ -204,5 +204,85 @@
   "reasonLowCoverage": "Данных пока мало, поэтому план не меняется.",
   "reasonUserRepeat": "Вы выбрали повторение.",
   "reasonStageReady": "Все карточки этого этапа уже были предложены.",
-  "reasonKeep": "Всё идёт по плану."
+  "reasonKeep": "Всё идёт по плану.",
+  "journalTitle": "Дневник",
+  "journalEntrySubtitle": "Личные записи. Хранятся только на этом устройстве в зашифрованном виде.",
+  "journalLockedTitle": "Дневник сейчас недоступен",
+  "journalLockedBody": "Ключ дневника на устройстве не найден. Записи не удалены и остаются зашифрованными. Остальная часть приложения работает как обычно.",
+  "journalEmptyTitle": "Записей пока нет",
+  "journalEmptyBody": "Дневник необязателен. Писать можно, когда захочется.",
+  "journalPrivacyNote": "Записи хранятся только на этом устройстве и не отправляются в облако.",
+  "journalAdd": "Новая запись",
+  "journalEdit": "Изменить запись",
+  "journalDelete": "Удалить запись",
+  "journalDeleteBody": "Запись будет удалена с этого устройства. Отменить это нельзя.",
+  "journalSave": "Сохранить",
+  "journalHint": "Что хочется записать?",
+  "journalUnreadable": "Эту запись не удалось расшифровать. Она не удалена.",
+  "journalTaskArtifact": "Результат задания",
+  "unsavedTitle": "Выйти без сохранения?",
+  "unsavedBody": "Текст не сохранён и пропадёт.",
+  "unsavedDiscard": "Выйти",
+  "artifactAdd": "Записать результат",
+  "artifactEdit": "Изменить результат",
+  "artifactOptional": "Необязательно. Запись хранится зашифрованной в дневнике.",
+  "observationTitle": "Наблюдение за сегодня",
+  "observationRecorded": "Сегодня записано: {value}",
+  "@observationRecorded": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "observationRecordedUnknown": "Сегодня отмечено: не знаю",
+  "observationValueLabel": "Число за сегодня",
+  "observationSave": "Сохранить",
+  "observationUnknown": "Не знаю",
+  "observationInvalid": "Такое значение сохранить нельзя. Проверьте число.",
+  "obsScreenMinutes": "Сколько минут сегодня ушло на выбранные приложения?",
+  "obsTasksStarted": "Сколько дел вы сегодня начали?",
+  "obsFocusIntervals": "Сколько отрезков сосредоточенной работы было сегодня?",
+  "obsRoutineEvents": "Сколько раз сегодня вы выполнили выбранный распорядок?",
+  "comparisonNoBaseline": "Сравнение появляется, только если в начале программы был период наблюдения.",
+  "comparisonIncomparable": "Данные собраны по-разному, поэтому их не сравниваем.",
+  "comparisonInsufficient": "Для сравнения нужно минимум {min} дня с данными в каждом периоде. Сейчас: {baseline} в начале и {current} за последние 7 дней. Пропуски не считаются нулём.",
+  "@comparisonInsufficient": {
+    "placeholders": {
+      "baseline": {
+        "type": "int"
+      },
+      "current": {
+        "type": "int"
+      },
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "comparisonAbsolute": "В среднем {current} в день за последние 7 дней, в начале было {baseline}.",
+  "@comparisonAbsolute": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "baseline": {
+        "type": "String"
+      }
+    }
+  },
+  "comparisonPercent": "В среднем {current} в день за последние 7 дней, в начале было {baseline} ({change}%).",
+  "@comparisonPercent": {
+    "placeholders": {
+      "current": {
+        "type": "String"
+      },
+      "baseline": {
+        "type": "String"
+      },
+      "change": {
+        "type": "String"
+      }
+    }
+  }
 }
