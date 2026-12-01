@@ -7,6 +7,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../cloud/cloud_api.dart';
 import '../cloud/cloud_auth.dart';
 import '../cloud/credentials.dart';
+import '../cloud/sync_engine.dart';
 import '../core/catalog/catalog.dart';
 import '../core/engine/notification_policy.dart';
 import '../core/restrictions/restriction_rules.dart';
@@ -63,6 +64,55 @@ class AppSession extends ChangeNotifier {
   /// Signed-in session of the open account workspace, if any.
   CloudSession? get cloud => _cloud;
 
+  SyncEngine? _sync;
+  ConsentClient? _consents;
+
+  /// Two-way sync of the account workspace; null for a guest (SYNC-13).
+  SyncEngine? get syncEngine => _sync;
+
+  /// Cloud consents of the account workspace.
+  ConsentClient? get consents => _consents;
+
+  bool _syncing = false;
+  bool get syncing => _syncing;
+
+  /// Last sync failure code, cleared by the next success. Never contains
+  /// user content.
+  String? syncError;
+  SyncSummary? lastSync;
+
+  /// One pass; a failure is reported, not retried in a loop (doc 28: no
+  /// retry storm). Local use is never blocked by it.
+  Future<SyncSummary?> syncNow() async {
+    final engine = _sync;
+    if (engine == null || _syncing) return null;
+    _syncing = true;
+    notifyListeners();
+    try {
+      final r = await engine.run();
+      lastSync = r;
+      syncError = null;
+      return r;
+    } on CloudError catch (e) {
+      syncError = e.isNetwork ? 'network' : e.code;
+      if (_cloud?.signedOut ?? false) _wireCloud(null);
+      return null;
+    } finally {
+      _syncing = false;
+      notifyListeners();
+    }
+  }
+
+  void _wireCloud(CloudSession? cloud) {
+    _cloud = cloud;
+    _sync = null;
+    _consents = null;
+    final db = _database?.db;
+    if (cloud == null || db == null) return;
+    _sync = SyncEngine(db, cloud, deviceId: cloud.deviceId);
+    _consents = ConsentClient(db, cloud, now: now);
+  }
+
   /// Kind of the open workspace: 'guest' or 'account'.
   String? get workspaceKind => _database == null
       ? null
@@ -105,7 +155,7 @@ class AppSession extends ChangeNotifier {
     if (repo.get(SettingsRepository.keyLocale) == null && locale != null) {
       repo.set(SettingsRepository.keyLocale, locale);
     }
-    _cloud = CloudSession(
+    final cloud = CloudSession(
       api: cloudApi!,
       store: store,
       workspaceId: database.workspaceId,
@@ -113,6 +163,9 @@ class AppSession extends ChangeNotifier {
       initial: grant,
     );
     _attach(database);
+    _wireCloud(cloud);
+    notifyListeners();
+    unawaited(syncNow());
   }
 
   /// Sign out of the account workspace. The local copy is kept unless the
@@ -120,7 +173,7 @@ class AppSession extends ChangeNotifier {
   /// Then returns to the guest workspace if there is one.
   Future<void> signOut({required bool deleteLocalCopy}) async {
     await _cloud?.signOut();
-    _cloud = null;
+    _wireCloud(null);
     if (deleteLocalCopy) {
       await deleteLocalData();
     } else {
@@ -131,7 +184,7 @@ class AppSession extends ChangeNotifier {
 
   /// Opens another local workspace (guest or account).
   Future<void> switchWorkspace(String workspaceId) async {
-    _cloud = null;
+    _wireCloud(null);
     close();
     final r = await manager.switchTo(workspaceId);
     if (r is Opened) {
@@ -152,12 +205,13 @@ class AppSession extends ChangeNotifier {
   }
 
   Future<void> _attachWithCloud(LocalDatabase database) async {
-    _cloud = null;
+    _wireCloud(null);
+    CloudSession? cloud;
     final store = credentials;
     if (cloudEnabled && store != null) {
       final creds = await store.read(database.workspaceId);
       if (creds != null) {
-        _cloud = CloudSession(
+        cloud = CloudSession(
           api: cloudApi!,
           store: store,
           workspaceId: database.workspaceId,
@@ -166,6 +220,11 @@ class AppSession extends ChangeNotifier {
       }
     }
     _attach(database);
+    _wireCloud(cloud);
+    if (cloud != null) {
+      notifyListeners();
+      unawaited(syncNow());
+    }
   }
 
   SessionStatus _statusFor(OpenResult r) => switch (r) {
@@ -335,6 +394,8 @@ class AppSession extends ChangeNotifier {
   void startOver() => _set(SessionStatus.onboarding);
 
   void close() {
+    _sync = null;
+    _consents = null;
     manager.close();
     _database = null;
     _programs = null;

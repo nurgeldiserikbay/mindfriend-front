@@ -53,3 +53,40 @@ MF_E2E_URL=http://localhost:3900 MF_E2E_OUTBOX=/path/to/outbox \
 
 Checked on 2026-12-01 against back `420731a`: new account via terms,
 session list, refresh rotation, sign-out, old refresh token rejected.
+
+## S4-05b: consent and sync
+
+Scope: observations and check-ins of a signed-in account workspace.
+
+- `lib/cloud/sync_engine.dart`:
+  - `ConsentClient` records `sync` / `diary_sync` decisions on the server
+    first (`POST /v1/consents`) and locally only after the ack. Revoking
+    `sync` drops the unsent outbox. Granting asks whether entries recorded
+    before the grant are also sent; without that explicit choice they are
+    baselined and never uploaded (no retroactive upload).
+  - `SyncEngine.collect()` compares each entry's local revision with
+    `sync_shadow` (migration 7) and queues outbox rows with stable
+    operation ids; `run()` sends them in batches, applies results, remote
+    changes and the cursor in one transaction, and retries with the same
+    operation ids after a failure (SYNC-06).
+  - Conflicts (SYNC-08) are kept for the user: "keep mine" re-sends on top
+    of the server revision, "use cloud" applies the stored remote payload.
+  - `resetRequired` replays the snapshot (SYNC-12): synced entries missing
+    on the server are removed locally, local edits are kept and re-sent.
+  - Guest workspaces never sync (L07, SYNC-13); without consent nothing is
+    sent.
+- UI: account screen sync section (consent switch, "Sync now", status,
+  conflicts); privacy screen shows the real consent state.
+- Sync runs after sign-in, on opening a signed-in workspace and on "Sync
+  now". There is no background timer yet.
+
+Not synced yet (recorded as gaps in docs):
+- Journal entries: need the cross-device journal key scheme (ADR-28).
+- Program enrollments and tasks: the back has no enrollment-creation
+  endpoint and `taskCreate` is pending, so a device cannot create them
+  remotely.
+
+Tests: `test/cloud/sync_engine_test.dart` (11),
+`test/app/account_flow_test.dart` (consent with explicit choice and
+revoke). The e2e file also covers two devices of one account exchanging a
+check-in; both e2e tests passed on 2026-12-01 against a local back.
