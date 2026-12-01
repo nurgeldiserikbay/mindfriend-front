@@ -183,7 +183,7 @@ class SyncEngine {
               jsonEncode({
                 'entityId': r['id'],
                 'localRevision': r['revision'],
-                'payload': _wire(entity, r),
+                'payload': syncWire(entity, r),
               }),
             ],
           );
@@ -598,21 +598,23 @@ class SyncEngine {
 
   static String _marks(int n) => List.filled(n, '?').join(',');
 
-  static Map<String, Object?> _wire(String entity, Row r) => switch (entity) {
-    'observation' => {
-      'metric': r['metric'],
-      'date': r['local_date'],
-      'source': r['source'],
-      'coverageState': r['coverage'],
-      'value': r['value'],
-      'scopeHash': r['scope_hash'],
-      'timezone': r['timezone'],
-    },
-    _ => {
-      'date': r['local_date'],
-      'measure': r['measure'],
-      'value': (r['value'] as num).toInt(),
-      'timezone': r['timezone'],
-    },
-  };
+  /// Wire payload (doc 46 Observation / CheckIn) of a local row.
+  static Map<String, Object?> syncWire(String entity, Row r) =>
+      switch (entity) {
+        'observation' => {
+          'metric': r['metric'],
+          'date': r['local_date'],
+          'source': r['source'],
+          'coverageState': r['coverage'],
+          'value': r['value'],
+          'scopeHash': r['scope_hash'],
+          'timezone': r['timezone'],
+        },
+        _ => {
+          'date': r['local_date'],
+          'measure': r['measure'],
+          'value': (r['value'] as num).toInt(),
+          'timezone': r['timezone'],
+        },
+      };
 }

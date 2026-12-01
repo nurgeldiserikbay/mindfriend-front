@@ -4,6 +4,7 @@ import '../../app/session.dart';
 import '../../app/theme.dart';
 import '../../cloud/cloud_api.dart';
 import '../../cloud/cloud_auth.dart';
+import '../../cloud/guest_import.dart';
 import '../../cloud/sync_engine.dart';
 import '../../data/workspace/workspace_registry.dart';
 import '../../l10n/app_localizations.dart';
@@ -33,6 +34,7 @@ class AccountScreen extends StatelessWidget {
             Text(l10n.accountSignedIn),
             const SizedBox(height: AppTheme.spacing),
             const SyncSection(),
+            const GuestImportSection(),
             const Divider(height: AppTheme.spacing * 3),
             OutlinedButton(
               key: const Key('account-sign-out'),
@@ -490,5 +492,135 @@ class _SyncSectionState extends State<SyncSection> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+}
+
+/// U19: explicit, per-category import of guest entries into the account.
+class GuestImportSection extends StatefulWidget {
+  const GuestImportSection({super.key});
+
+  @override
+  State<GuestImportSection> createState() => _GuestImportSectionState();
+}
+
+class _GuestImportSectionState extends State<GuestImportSection> {
+  Future<GuestImportSelection?>? _selection;
+  bool _busy = false;
+  String? _message;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final session = SessionScope.maybeOf(context)!;
+    if (session.consents?.granted(CloudPurpose.sync) != true) {
+      return const SizedBox.shrink();
+    }
+    _selection ??= session.guestImportSelection();
+    return FutureBuilder<GuestImportSelection?>(
+      future: _selection,
+      builder: (context, snap) {
+        final sel = snap.data;
+        if (sel == null || (sel.isEmpty && _message == null)) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(top: AppTheme.spacing),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                l10n.importTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              Text(l10n.importHint),
+              if (!sel.isEmpty)
+                OutlinedButton(
+                  key: const Key('import-open'),
+                  onPressed: _busy ? null : () => _choose(session, sel),
+                  child: Text(l10n.importOpen),
+                ),
+              if (_message != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(_message!, key: const Key('import-status')),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _choose(AppSession session, GuestImportSelection sel) async {
+    final l10n = AppLocalizations.of(context);
+    final picked = <String>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) {
+          Widget option(String category, String label) => CheckboxListTile(
+            key: Key('import-$category'),
+            value: picked.contains(category),
+            onChanged: sel.count(category) == 0
+                ? null
+                : (v) => setDialog(
+                    () => v == true
+                        ? picked.add(category)
+                        : picked.remove(category),
+                  ),
+            title: Text(label),
+          );
+          return AlertDialog(
+            title: Text(l10n.importTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                option(
+                  ImportCategory.observations,
+                  l10n.importObservations(
+                    sel.count(ImportCategory.observations),
+                  ),
+                ),
+                option(
+                  ImportCategory.checkIns,
+                  l10n.importCheckIns(sel.count(ImportCategory.checkIns)),
+                ),
+                Text(l10n.importNotIncluded),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
+              ),
+              FilledButton(
+                key: const Key('import-confirm'),
+                onPressed: picked.isEmpty
+                    ? null
+                    : () => Navigator.of(context).pop(true),
+                child: Text(l10n.importConfirm),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    String message;
+    try {
+      final n = await session.importGuest(picked);
+      message = l10n.importDone(n);
+    } on CloudError catch (e) {
+      message = e.isNetwork ? l10n.cloudErrorOffline : l10n.cloudErrorGeneric;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _message = message;
+      _selection = session.guestImportSelection();
+    });
   }
 }

@@ -343,5 +343,13 @@
   "syncConflictsTitle": "Differences",
   "syncConflictBody": "This entry changed both here and in the cloud. Choose which version to keep.",
   "syncKeepMine": "Keep mine",
-  "syncUseCloud": "Use cloud version"
+  "syncUseCloud": "Use cloud version",
+  "importTitle": "Bring guest entries",
+  "importHint": "Entries from guest mode on this device can be moved into the account. Nothing moves until you choose; the guest copy stays on the device.",
+  "importOpen": "Choose what to bring",
+  "importObservations": "Observations ({count})",
+  "importCheckIns": "Check-ins ({count})",
+  "importNotIncluded": "Journal, programs and restrictions are not moved.",
+  "importConfirm": "Bring",
+  "importDone": "Entries brought: {count}."
 }

@@ -173,6 +173,29 @@ class WorkspaceManager {
     return _openExisting(workspaceId);
   }
 
+  /// Runs [read] on another local workspace without making it current
+  /// (explicit guest import, doc 27). Null when it cannot be opened.
+  Future<T?> readOther<T>(
+    String workspaceId,
+    T Function(Database db) read,
+  ) async {
+    if (workspaceId == _open?.workspaceId) return read(_open!.db);
+    if (!registry.databaseFile(workspaceId).existsSync()) return null;
+    final key = await keyStore.read(workspaceId);
+    if (key == null) return null;
+    final Database db;
+    try {
+      db = _openEncrypted(workspaceId, key);
+    } on SqliteException {
+      return null;
+    }
+    try {
+      return read(db);
+    } finally {
+      db.close();
+    }
+  }
+
   void close() {
     _open?.close();
     _open = null;
