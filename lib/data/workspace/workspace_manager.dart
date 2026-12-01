@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -152,6 +153,31 @@ class WorkspaceManager {
   void close() {
     _open?.close();
     _open = null;
+  }
+
+  /// U17 local deletion: closes the workspace, removes its database files
+  /// and keys and forgets it. Irreversible; the caller confirms first.
+  /// Nothing exists in the cloud for a guest, so nothing is pending there.
+  Future<void> deleteCurrent() async {
+    final state = await registry.load();
+    final id = state.current;
+    if (id == null) return;
+    close();
+    for (final suffix in ['', '-wal', '-shm', '-journal']) {
+      final f = File('${registry.databaseFile(id).path}$suffix');
+      if (f.existsSync()) f.deleteSync();
+    }
+    await keyStore.delete(id);
+    await keyStore.delete(journalKeyId(id));
+    await registry.save(
+      RegistryState(
+        current: null,
+        workspaces: [
+          for (final w in state.workspaces)
+            if (w.id != id) w,
+        ],
+      ),
+    );
   }
 
   Future<OpenResult> _openExisting(String id) async {

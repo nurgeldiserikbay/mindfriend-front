@@ -6,6 +6,7 @@ import 'package:mindfriend/app/app.dart';
 import 'package:mindfriend/app/session.dart';
 import 'package:mindfriend/app/settings_controller.dart';
 import 'package:mindfriend/core/safety/safety_resources.dart';
+import 'package:mindfriend/platform/reminder_platform.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
 
 import '../core/fixtures.dart';
@@ -23,6 +24,7 @@ Future<AppSession> pumpSessionApp(
   bool onboard = true,
   int Function()? now,
   bool publicBuild = false,
+  ReminderPlatform reminderPlatform = const NoReminderPlatform(),
 }) async {
   location('Asia/Almaty');
   tester.view.physicalSize =
@@ -42,6 +44,7 @@ Future<AppSession> pumpSessionApp(
       expectedSha256: bundledSafetyResourcesSha256,
     ),
     publicBuild: publicBuild,
+    reminderPlatform: reminderPlatform,
     now: now ?? () => fixedNow,
   );
   addTearDown(session.close);

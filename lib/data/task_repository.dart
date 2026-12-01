@@ -153,12 +153,8 @@ class TaskRepository {
         'WHERE id = ?',
         [next.db, sequence, occurrenceId],
       );
-      if (next.isTerminal) {
-        _db.execute(
-          "UPDATE notification_job SET status = 'cancelled' WHERE occurrence_id = ? AND status IN ('pending','scheduled')",
-          [occurrenceId],
-        );
-      }
+      // Reminder jobs are not touched here: NotificationSync cancels the OS
+      // reminder after commit and only then records it as cancelled.
       return TaskEventResult(
         occurrence: _occurrence(occurrenceId)!,
         eventSequence: sequence,
@@ -302,10 +298,6 @@ class TaskRepository {
         end,
         occ.id,
       ],
-    );
-    _db.execute(
-      "UPDATE notification_job SET status = 'cancelled' WHERE occurrence_id = ? AND status IN ('pending','scheduled')",
-      [occ.id],
     );
   }
 
