@@ -361,7 +361,9 @@ class _RestrictionEditorScreenState extends State<RestrictionEditorScreen> {
                     if (!await session.reminderPlatform.requestPermission()) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.remindersPermissionDenied)),
+                          SnackBar(
+                            content: Text(l10n.remindersPermissionDenied),
+                          ),
                         );
                       }
                       return;
