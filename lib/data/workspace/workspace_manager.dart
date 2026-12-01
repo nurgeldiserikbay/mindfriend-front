@@ -15,7 +15,7 @@ class LocalDatabase {
   final String workspaceId;
   final Database db;
 
-  /// Separate key for journal field encryption (proposed ADR-25). Null when
+  /// Separate key for journal field encryption (proposed ADR-28). Null when
   /// entries exist but the key is gone: the journal is locked, never reset.
   final Uint8List? journalKey;
   bool _closed = false;

@@ -2,7 +2,7 @@
 
 Source: mindfriend-docs @ 6f2aef3. Docs 22 (completion artifacts, ART-01..05), 26/28 (journal_entry), 30 (U14, UX16), 33 (SEC11), 52 (metrics).
 
-## Journal encryption (proposed ADR-25)
+## Journal encryption (proposed ADR-28)
 
 - The whole database is already encrypted with SQLCipher-compatible sqlite3mc (ADR-24 candidate). On top of that, journal text is encrypted per field with AES-256-GCM, using its own 32-byte key from the OS keystore (`<workspace>.journal`).
 - Layout: format byte `1` | 12-byte random nonce | ciphertext with 16-byte tag. The associated data is `mf.journal|id|kind|occurrence_id|key_version`, so a ciphertext copied to another row does not decrypt.
