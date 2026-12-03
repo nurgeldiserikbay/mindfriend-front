@@ -138,8 +138,8 @@ class ProgramSync {
     )) {
       final wire = _eventWire(r);
       if (wire == null) {
-        // Not expressible on the server (reschedule without a time):
-        // stays on this device.
+        // Not expressible on the server (a correction with no earlier
+        // final event): stays on this device.
         _shadow(ProgramEntity.event, r['operation_id'] as String, 1, 0, null);
         continue;
       }
@@ -273,9 +273,17 @@ class ProgramSync {
     };
     if (type == 'done' && p['late'] == true) out['lateConfirmed'] = true;
     if (type == 'rescheduled') {
-      if (r['window_start'] == null) return null;
-      out['windowStart'] = _iso(r['window_start'] as int);
-      out['windowEnd'] = _iso(r['window_end'] as int);
+      if (p['to_minute'] == null) {
+        // Date-only reschedule (C69): the server clears the window.
+        out['windowStart'] = null;
+        out['windowEnd'] = null;
+      } else {
+        final start = p['to_window_start'] ?? r['window_start'];
+        final end = p['to_window_end'] ?? r['window_end'];
+        if (start == null || end == null) return null;
+        out['windowStart'] = _iso(start as int);
+        out['windowEnd'] = _iso(end as int);
+      }
       out['localDate'] = p['to_date'] ?? r['local_date'];
       out['timezone'] = r['timezone'];
     }

@@ -181,8 +181,11 @@ rebuilds `outbox` and `sync_shadow` with the program entities.
   own events, reminders and task notes onto that id and sends the events
   on top of it (SYNC-34). Tasks refused while held, or before their
   enrollment reached the server, are sent again on a later pass.
-- Not expressible on the server, kept on the device: a reschedule without
-  a time (no window), a correction with no earlier final event.
+- A reschedule without a time is sent with `windowStart`/`windowEnd` null
+  and the server clears the window (C69). A timed reschedule sends the
+  window it set, kept in the event payload, even after later edits.
+- Not expressible on the server, kept on the device: a correction with no
+  earlier final event.
 - Feed: another device's enrollment and plan land unless this device has
   an unsent change (then the choice is the user's) or another running
   program; tasks land unless this device has unsent events for them.
