@@ -20,6 +20,33 @@ class CatalogRevocation {
   final DateTime revokedAt;
 }
 
+/// C56/C60: one card's text inside a signed package (admin CardBody).
+class CatalogCardBody {
+  const CatalogCardBody({
+    required this.id,
+    required this.number,
+    required this.stage,
+    required this.methodId,
+    required this.title,
+    required this.instruction,
+    required this.completionArtifact,
+    required this.durationMin,
+    required this.durationMax,
+    required this.sourceIds,
+  });
+
+  final String id;
+  final int number;
+  final String stage;
+  final String methodId;
+  final String title;
+  final String instruction;
+  final String completionArtifact;
+  final int durationMin;
+  final int durationMax;
+  final List<String> sourceIds;
+}
+
 class CatalogPackageRef {
   const CatalogPackageRef({
     required this.programId,
@@ -27,6 +54,7 @@ class CatalogPackageRef {
     required this.version,
     required this.contentHash,
     required this.approvalExpiresAt,
+    this.cards,
   });
 
   final String programId;
@@ -34,6 +62,11 @@ class CatalogPackageRef {
   final int version;
   final String contentHash;
   final DateTime approvalExpiresAt;
+
+  /// Card texts under the release signature; null for packages made before
+  /// card bodies (C56). Not installed yet: remote content waits for pinned
+  /// production keys (INF07).
+  final List<CatalogCardBody>? cards;
 }
 
 class CatalogRelease {
@@ -75,6 +108,19 @@ final _id = RegExp(r'^[A-Z0-9_-]{1,32}$');
 final _hash = RegExp(r'^[0-9a-f]{64}$');
 final _keyId = RegExp(r'^[a-z0-9-]{1,64}$');
 final _sig = RegExp(r'^[A-Za-z0-9_-]{86}$');
+final _method = RegExp(r'^M[0-9]{2}$');
+final _source = RegExp(r'^E[0-9]{2}$');
+const _stages = {'selection', 'practice', 'consolidation', 'maintenance'};
+
+/// Plain text as the admin service signs it: no markup, no control
+/// characters other than a line break, no outer whitespace.
+bool _plain(String v, int max) =>
+    v.isNotEmpty &&
+    v.length <= max &&
+    v == v.trim() &&
+    !v.runes.any(
+      (c) => (c < 0x20 && c != 0x0a) || c == 0x7f || c == 0x3c || c == 0x3e,
+    );
 const _locales = {'ru', 'kk', 'en'};
 
 /// DER prefix of an Ed25519 SubjectPublicKeyInfo; the raw key follows.
@@ -159,6 +205,72 @@ class CatalogVerifier {
       return v;
     }
 
+    String plain(Map<String, Object?> m, String k, int max) {
+      final v = need<String>(m, k);
+      if (!_plain(v, max)) throw const ReleaseRejected('malformed_body');
+      return v;
+    }
+
+    int range(Map<String, Object?> m, String k, int lo, int hi) {
+      final v = need<int>(m, k);
+      if (v < lo || v > hi) throw const ReleaseRejected('malformed_body');
+      return v;
+    }
+
+    const cardKeys = {
+      'id', 'number', 'stage', 'methodId', 'title', 'instruction', //
+      'completionArtifact', 'durationMin', 'durationMax', 'sourceIds',
+    };
+    // Bodies, when present, are exactly the listed cards in order.
+    List<CatalogCardBody> cardsOf(Map<String, Object?> p) {
+      final ids = need<List<Object?>>(p, 'cardIds');
+      final raw = need<List<Object?>>(p, 'cards');
+      if (raw.length != ids.length) {
+        throw const ReleaseRejected('malformed_body');
+      }
+      final numbers = <int>{};
+      final out = <CatalogCardBody>[];
+      for (var i = 0; i < raw.length; i++) {
+        final c = raw[i];
+        if (c is! Map<String, Object?> ||
+            c.length != cardKeys.length ||
+            !c.keys.every(cardKeys.contains)) {
+          throw const ReleaseRejected('malformed_body');
+        }
+        final stage = need<String>(c, 'stage');
+        final sources = [
+          for (final s in need<List<Object?>>(c, 'sourceIds'))
+            if (s is String && _source.hasMatch(s))
+              s
+            else
+              throw const ReleaseRejected('malformed_body'),
+        ];
+        final body = CatalogCardBody(
+          id: match(c, 'id', _id),
+          number: range(c, 'number', 1, 100),
+          stage: _stages.contains(stage)
+              ? stage
+              : throw const ReleaseRejected('malformed_body'),
+          methodId: match(c, 'methodId', _method),
+          title: plain(c, 'title', 200),
+          instruction: plain(c, 'instruction', 2000),
+          completionArtifact: plain(c, 'completionArtifact', 200),
+          durationMin: range(c, 'durationMin', 1, 120),
+          durationMax: range(c, 'durationMax', 1, 120),
+          sourceIds: List.unmodifiable(sources),
+        );
+        if (body.id != ids[i] ||
+            body.durationMax < body.durationMin ||
+            !numbers.add(body.number) ||
+            sources.length > 20 ||
+            sources.toSet().length != sources.length) {
+          throw const ReleaseRejected('malformed_body');
+        }
+        out.add(body);
+      }
+      return List.unmodifiable(out);
+    }
+
     if (doc is! Map<String, Object?> ||
         need<String>(doc, 'format') != 'mindfriend.catalog/1') {
       throw const ReleaseRejected('malformed_body');
@@ -186,6 +298,7 @@ class CatalogVerifier {
               version: need<int>(p, 'version'),
               contentHash: match(p, 'contentHash', _hash),
               approvalExpiresAt: time(p, 'approvalExpiresAt'),
+              cards: p.containsKey('cards') ? cardsOf(p) : null,
             )
           else
             throw const ReleaseRejected('malformed_body'),

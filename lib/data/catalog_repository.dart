@@ -21,8 +21,9 @@ class CatalogApplied {
 /// Applies a verified signed release to the local workspace (ADR-14):
 /// newer sequence only, revocations are permanent, and planned tasks of
 /// affected programs from today on are cancelled on discovery (ENG-14,
-/// UX18). Remote content is not installed: card bodies are not in the
-/// catalog yet (gap C60), so packages stay the bundled ones.
+/// UX18). Remote content is not installed yet: packages carry verified
+/// card bodies (C60), but installing them waits for pinned production keys
+/// (INF07), so packages stay the bundled ones.
 class CatalogRepository {
   CatalogRepository(this._db, {required this.now, Uuid? uuid})
     : _uuid = uuid ?? const Uuid();
