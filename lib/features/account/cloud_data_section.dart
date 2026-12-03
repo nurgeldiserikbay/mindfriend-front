@@ -213,7 +213,8 @@ class _CloudDataSectionState extends State<CloudDataSection> {
   }
 }
 
-/// Fresh sign-in by code for the same account (recent authentication).
+/// Step-up for this session (C65): a code to the account's e-mail renews
+/// recent authentication; the session and its tokens stay as they are.
 class ReauthDialog extends StatefulWidget {
   const ReauthDialog({super.key, required this.session});
 
@@ -224,7 +225,6 @@ class ReauthDialog extends StatefulWidget {
 }
 
 class _ReauthDialogState extends State<ReauthDialog> {
-  final _email = TextEditingController();
   final _code = TextEditingController();
   String? _challenge;
   String? _error;
@@ -234,12 +234,11 @@ class _ReauthDialogState extends State<ReauthDialog> {
 
   @override
   void dispose() {
-    _email.dispose();
     _code.dispose();
     super.dispose();
   }
 
-  CloudAuth get _auth => CloudAuth(widget.session.cloudApi!);
+  CloudSession get _cloud => widget.session.cloud!;
 
   @override
   Widget build(BuildContext context) {
@@ -251,14 +250,6 @@ class _ReauthDialogState extends State<ReauthDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(l10n.reauthBody),
-          TextField(
-            key: const Key('reauth-email'),
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            enabled: _challenge == null,
-            decoration: InputDecoration(labelText: l10n.accountEmail),
-            onChanged: (_) => _sendKey = null,
-          ),
           if (_challenge != null)
             TextField(
               key: const Key('reauth-code'),
@@ -298,9 +289,7 @@ class _ReauthDialogState extends State<ReauthDialog> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busy = true);
     try {
-      final id = await _auth.requestCode(
-        email: _email.text,
-        deviceId: widget.session.cloud!.deviceId,
+      final id = await _cloud.requestStepUp(
         idempotencyKey: _sendKey ??= CloudApi.newKey(),
       );
       setState(() {
@@ -322,26 +311,16 @@ class _ReauthDialogState extends State<ReauthDialog> {
     final l10n = AppLocalizations.of(context);
     setState(() => _busy = true);
     try {
-      final outcome = await _auth.verify(
+      await _cloud.confirmStepUp(
         challengeId: _challenge!,
         code: _code.text,
-        deviceId: widget.session.cloud!.deviceId,
         idempotencyKey: _verifyKey ??= CloudApi.newKey(),
       );
-      if (outcome is! SignedIn) {
-        // A code for an address without an account: not this account.
-        setState(() => _error = l10n.reauthOtherAccount);
-        return;
-      }
-      await widget.session.cloud!.reauthenticated(outcome.grant);
       if (mounted) Navigator.of(context).pop(true);
     } on CloudError catch (e) {
       setState(
-        () => _error = switch (e.code) {
-          'different_account' => l10n.reauthOtherAccount,
-          _ when e.isNetwork => l10n.cloudErrorOffline,
-          _ => l10n.cloudErrorCode,
-        },
+        () =>
+            _error = e.isNetwork ? l10n.cloudErrorOffline : l10n.cloudErrorCode,
       );
     } finally {
       if (mounted) setState(() => _busy = false);

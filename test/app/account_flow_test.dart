@@ -450,9 +450,7 @@ void main() {
     expect(find.byKey(const Key('import-open')), findsNothing);
   });
 
-  testWidgets('cloud export: recent sign-in by code, then one download', (
-    tester,
-  ) async {
+  testWidgets('cloud export: step-up code, then one download', (tester) async {
     final cloud = _cloud();
     const job = '00000000-0000-4000-8000-0000000000f1';
     var recent = false;
@@ -487,20 +485,38 @@ void main() {
       () => session.credentials!.read(session.database!.workspaceId),
     );
 
-    // The server wants a fresh sign-in: a code again, then the same request.
-    cloud.routes['POST /v1/auth/verify'] = (_) {
+    // The server wants recent authentication: a step-up code for this
+    // session, then the same request. No new sign-in, no new tokens.
+    cloud.routes['POST /v1/auth/step-up/challenge'] = (_) => json(200, {
+      'data': {
+        'challengeId': '00000000-0000-4000-8000-0000000000c9',
+        'expiresAt': '2026-12-01T05:10:00Z',
+      },
+    });
+    var wrong = true;
+    cloud.routes['POST /v1/auth/step-up/verify'] = (_) {
+      if (wrong) {
+        wrong = false;
+        return error(409, 'invalid_code');
+      }
       recent = true;
-      return json(201, tokens(refresh: 'refresh-2-${'y' * 32}'));
+      return json(200, {
+        'data': {'recentAuthAt': '2026-12-01T05:01:00Z'},
+      });
     };
     await _tap(tester, find.byKey(const Key('cloud-export')));
-    expect(find.byKey(const Key('reauth-email')), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const Key('reauth-email')),
-      'person@example.test',
-    );
+    expect(find.byKey(const Key('reauth-email')), findsNothing);
     await _tap(tester, find.byKey(const Key('reauth-send')));
+    await tester.enterText(find.byKey(const Key('reauth-code')), '000000');
+    await _tap(tester, find.byKey(const Key('reauth-verify')));
+    expect(find.byKey(const Key('reauth-error')), findsOneWidget);
+    expect(cloud.to('/v1/me/export'), hasLength(1));
     await tester.enterText(find.byKey(const Key('reauth-code')), '654321');
     await _tap(tester, find.byKey(const Key('reauth-verify')));
+    expect(cloud.to('/v1/auth/step-up/verify').last.body, {
+      'challengeId': '00000000-0000-4000-8000-0000000000c9',
+      'code': '654321',
+    });
     expect(cloud.to('/v1/me/export'), hasLength(2));
     expect(
       cloud
@@ -510,15 +526,12 @@ void main() {
       hasLength(1),
       reason: 'same intent, same key',
     );
-    final refreshed = await tester.runAsync(
+    final kept = await tester.runAsync(
       () => session.credentials!.read(session.database!.workspaceId),
     );
-    expect(refreshed!.refreshToken, isNot(firstRefresh!.refreshToken));
-    expect(
-      cloud.to('/v1/auth/logout'),
-      hasLength(1),
-      reason: 'the old session is ended',
-    );
+    expect(kept!.refreshToken, firstRefresh!.refreshToken);
+    expect(cloud.to('/v1/auth/logout'), isEmpty, reason: 'session continues');
+    expect(cloud.to('/v1/auth/verify'), hasLength(1), reason: 'sign-in only');
     expect(find.text('The export is being prepared.'), findsOneWidget);
 
     await _tap(tester, find.byKey(const Key('cloud-export-check')));
