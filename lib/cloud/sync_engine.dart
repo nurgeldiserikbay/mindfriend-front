@@ -5,7 +5,10 @@ import 'package:uuid/uuid.dart';
 
 import '../data/db/tx.dart';
 import 'cloud_api.dart';
+import '../data/journal/journal_repository.dart';
 import 'cloud_auth.dart';
+import 'journal_key.dart';
+import 'journal_sync.dart';
 import 'program_sync.dart';
 
 /// Cloud purposes the user grants separately (doc 16, 27).
@@ -14,8 +17,8 @@ abstract final class CloudPurpose {
   static const diarySync = 'diary_sync';
 }
 
-/// Local entity name ↔ SyncChange kind (doc 46). Journal entries stay on the
-/// device until a cross-device journal key scheme is decided (ADR-28).
+/// Local entity name ↔ SyncChange kind (doc 46). Journal entries travel
+/// end-to-end encrypted through [JournalSync] (ADR-29).
 const _kinds = {'observation': 'observation', 'check_in': 'checkIn'};
 const _entities = {'observation': 'observation', 'checkIn': 'check_in'};
 
@@ -104,8 +107,18 @@ class ConsentClient {
         SyncEngine._baseline(_db);
         ProgramSync.baseline(_db);
       }
+      if (purpose == CloudPurpose.diarySync && !grant) {
+        JournalSync.dropQueued(_db);
+      }
+      if (purpose == CloudPurpose.diarySync && grant && !includeExisting) {
+        JournalSync.baseline(_db);
+      }
     });
   }
+
+  /// Journal entries a diary_sync grant with "include existing" would
+  /// upload.
+  int pendingJournal() => JournalSync.pendingExisting(_db);
 
   /// Entries that a grant with [includeExisting] would upload.
   int pendingExisting() {
@@ -135,7 +148,15 @@ class SyncEngine {
     Uuid? uuid,
     this.batch = 100,
     RemoteHold? onRemoteHold,
+    JournalRepository? Function()? journal,
+    JournalKeyring? keyring,
   }) : _uuid = uuid ?? const Uuid() {
+    journalSync = JournalSync(
+      _db,
+      journal: journal ?? () => null,
+      keyring: keyring,
+      uuid: _uuid,
+    );
     _program = ProgramSync(
       _db,
       _session,
@@ -150,6 +171,9 @@ class SyncEngine {
   final int batch;
   final Uuid _uuid;
   late final ProgramSync _program;
+
+  /// End-to-end encrypted journal entries (ADR-29).
+  late final JournalSync journalSync;
 
   bool get _granted {
     final r = _db.select(
@@ -202,6 +226,7 @@ class SyncEngine {
         }
       }
       queued += _program.collect();
+      queued += journalSync.collect();
     });
     return queued;
   }
@@ -217,6 +242,7 @@ class SyncEngine {
         reset: false,
       );
     }
+    await journalSync.prepare();
     collect();
     // Restart: an interrupted send is retried with the same operation id.
     _db.execute(
@@ -238,7 +264,9 @@ class SyncEngine {
         if (pending.length >= batch) break;
         final entity = r['entity'] as String;
         final Map<String, Object?>? change;
-        if (ProgramEntity.all.contains(entity)) {
+        if (entity == JournalSync.entity) {
+          change = journalSync.prepareChange(r, _payload(r));
+        } else if (ProgramEntity.all.contains(entity)) {
           change = _program.prepare(
             r,
             _payload(r),
@@ -313,6 +341,8 @@ class SyncEngine {
       // Nothing was sendable: the rest waits for a later pass.
       if (!more && (!left || pending.isEmpty)) break;
     }
+    // Received journal entries whose task or key arrived in this pass.
+    _db.transaction(journalSync.drainInbox);
     // Holds of enrollments the server learned about in this pass.
     await _program.dispatchHolds();
     _db.execute('UPDATE sync_state SET last_success = ?', [
@@ -427,6 +457,10 @@ class SyncEngine {
     ]);
     if (row.isEmpty) return;
     final entity = row.first['entity'] as String;
+    if (entity == JournalSync.entity) {
+      journalSync.result(row.first, r);
+      return;
+    }
     if (ProgramEntity.all.contains(entity)) {
       _program.result(row.first, r);
       return;
@@ -460,6 +494,10 @@ class SyncEngine {
   void _applyRemote(Map<String, Object?> c) {
     if (programRemote.containsKey(c['kind'])) {
       _program.applyRemote(c);
+      return;
+    }
+    if (c['kind'] == 'journalEntry') {
+      journalSync.applyRemote(c);
       return;
     }
     final entity = _entities[c['kind']];
@@ -620,7 +658,10 @@ class SyncEngine {
         final id = s['id'] as String;
         // Program history is kept; only observations and check-ins follow
         // the server's removals.
+        // The journal is kept too: a snapshot without diary consent has no
+        // journal at all, and deletions arrive as tombstones.
         if (ProgramEntity.all.contains(entity)) continue;
+        if (entity == JournalSync.entity) continue;
         if (seen.contains('$entity:$id') || _hasLocalEdit(entity, id)) continue;
         if ((_shadow(entity, id)?['server_revision'] as int? ?? 0) == 0) {
           continue; // Baseline entries never reached the server.

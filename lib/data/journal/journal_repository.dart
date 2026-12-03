@@ -10,8 +10,62 @@ import 'journal_cipher.dart';
 
 enum JournalKind { journal, taskArtifact }
 
-extension on JournalKind {
+extension JournalKindDb on JournalKind {
   String get db => this == JournalKind.journal ? 'journal' : 'task_artifact';
+}
+
+/// Plain content of one entry as it travels inside the account journal
+/// ciphertext (ADR-29). Never logged or sent in the clear.
+class SyncedJournalBody {
+  const SyncedJournalBody({
+    required this.kind,
+    required this.occurrenceId,
+    required this.localDate,
+    required this.text,
+    required this.updatedAt,
+  });
+
+  final JournalKind kind;
+  final String? occurrenceId;
+  final LocalDate localDate;
+  final String text;
+  final int updatedAt;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind == JournalKind.journal ? 'journal' : 'task_artifact',
+    'occurrenceId': occurrenceId,
+    'localDate': '$localDate',
+    'text': text,
+    'updatedAt': updatedAt,
+  };
+
+  static SyncedJournalBody? fromJson(Map<String, Object?> j) {
+    final kind = switch (j['kind']) {
+      'journal' => JournalKind.journal,
+      'task_artifact' => JournalKind.taskArtifact,
+      _ => null,
+    };
+    final text = j['text'];
+    final date = j['localDate'];
+    final occurrence = j['occurrenceId'];
+    if (kind == null || text is! String || date is! String) return null;
+    if ((kind == JournalKind.taskArtifact) != (occurrence is String)) {
+      return null;
+    }
+    final LocalDate localDate;
+    try {
+      localDate = LocalDate.parse(date);
+    } on FormatException {
+      return null;
+    }
+    return SyncedJournalBody(
+      kind: kind,
+      occurrenceId: occurrence as String?,
+      localDate: localDate,
+      text: text,
+      updatedAt: (j['updatedAt'] as num?)?.toInt() ?? 0,
+    );
+  }
 }
 
 class JournalLocked implements Exception {
@@ -149,6 +203,67 @@ class JournalRepository {
     );
     return rows.isEmpty ? null : _decode(rows.first);
   }
+
+  /// Plain body of one entry for re-encryption under the account journal
+  /// key (ADR-29); null when locked or unreadable. Never logged.
+  SyncedJournalBody? plainFor(String id) {
+    final row = _row(id);
+    if (row == null) return null;
+    final view = _decode(row);
+    if (view.text == null) return null;
+    return SyncedJournalBody(
+      kind: view.kind,
+      occurrenceId: view.occurrenceId,
+      localDate: view.localDate!,
+      text: view.text!,
+      updatedAt: view.updatedAt ?? 0,
+    );
+  }
+
+  /// Stores an entry received from another device under the local key.
+  /// Returns the new local revision.
+  int putSynced(String id, SyncedJournalBody body) {
+    final cipher = _require();
+    final kind = body.kind.db;
+    final existing = _row(id);
+    final revision = existing == null ? 1 : (existing['revision'] as int) + 1;
+    final plain = Uint8List.fromList(
+      utf8.encode(
+        jsonEncode({
+          'text': body.text,
+          'local_date': '${body.localDate}',
+          'updated_at': body.updatedAt,
+        }),
+      ),
+    );
+    _db.execute(
+      'INSERT OR REPLACE INTO journal_entry(id, ciphertext, key_version, revision, occurrence_id, kind) '
+      'VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        id,
+        cipher.encrypt(plain, _aad(id, kind, body.occurrenceId, keyVersion)),
+        keyVersion,
+        revision,
+        body.occurrenceId,
+        kind,
+      ],
+    );
+    return revision;
+  }
+
+  /// Copies an entry to a new id (both variants kept after a sync
+  /// conflict). Returns the new id, or null when it cannot be read.
+  String? fork(String id) {
+    final body = plainFor(id);
+    if (body == null) return null;
+    final copy = _uuid.v4();
+    putSynced(copy, body);
+    return copy;
+  }
+
+  /// Removes an entry deleted on another device; no local tombstone.
+  void removeSynced(String id) =>
+      _db.execute('DELETE FROM journal_entry WHERE id = ?', [id]);
 
   JournalCipher _require() {
     final cipher = _cipher;

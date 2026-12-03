@@ -81,7 +81,7 @@ Scope: observations and check-ins of a signed-in account workspace.
   now". There is no background timer yet.
 
 Not synced yet (recorded as gaps in docs):
-- Journal entries: need the cross-device journal key scheme (ADR-28).
+- Journal entries: synced end-to-end encrypted since ADR-29 below.
 - Program enrollments, plans, tasks and the safety hold: synced since
   S4-06 below.
 
@@ -206,3 +206,30 @@ Tests: `test/cloud/program_sync_test.dart` (8), e2e "two devices share a
 program, its plan, tasks and the safety hold" (passed 2026-12-03 against a
 local back with the bundled catalog seeded into `program_version` and
 `program_card`).
+
+## ADR-29: end-to-end encrypted journal sync
+
+- Separate `diary_sync` consent (account screen, "Journal sync"), only when
+  sync is on. Entries written before the grant stay local unless the user
+  ticks "also send entries written earlier".
+- `JournalKeyring` (`lib/cloud/journal_key.dart`): the first device creates
+  a random account journal key and wraps it with an Argon2id key from the
+  user's passphrase (min 10 characters, entered twice, cannot be
+  recovered); `PUT /v1/journal-key`. Another device unwraps it after the
+  passphrase (`GET`); repeated wrong passphrases are slowed down (2 s, up
+  to 60 s). The unwrapped key lives in the OS keystore
+  (`<workspace>.journal-sync`), its version in `journal_sync_key`. Change
+  passphrase re-wraps; "forgot passphrase" makes a new key version and
+  this device re-uploads what it holds.
+- `JournalSync` (`lib/cloud/journal_sync.dart`): local entries keep the
+  local key (ADR-28); for upload they are decrypted and encrypted again
+  under the account key (AAD `mf-journal|id|vN`). Received entries that
+  cannot land yet (no key, newer key, task not here) wait in
+  `journal_inbox`. A conflicting edit keeps both variants (this edit
+  becomes a new entry). Deletion sends `journalDelete`; a deletion from
+  another device removes the entry here. "Delete the journal from the
+  cloud" revokes `diary_sync`, then purges the cloud copy; local entries
+  stay. Migration V9.
+- Tests: `test/cloud/journal_sync_test.dart` (two devices, JRN-SYNC-01..11,
+  real Argon2id), account flow widget test, e2e against the local back
+  (`journal:` test) passed 2026-12-03.

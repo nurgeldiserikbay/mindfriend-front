@@ -216,6 +216,7 @@ class WorkspaceManager {
     }
     await keyStore.delete(id);
     await keyStore.delete(journalKeyId(id));
+    await keyStore.delete('$id.journal-sync');
     await keyStore.delete('$id.cloud');
     await registry.save(
       RegistryState(

@@ -29,6 +29,7 @@ import '../data/review_repository.dart';
 import '../data/safety_repository.dart';
 import '../data/settings_repository.dart';
 import '../data/workspace/workspace_manager.dart';
+import '../cloud/journal_key.dart';
 import 'settings_controller.dart';
 
 enum SessionStatus {
@@ -110,6 +111,11 @@ class AppSession extends ChangeNotifier {
 
   /// Cloud consents of the account workspace.
   ConsentClient? get consents => _consents;
+
+  JournalKeyring? _journalKeys;
+
+  /// Passphrase-wrapped account journal key (ADR-29); null for a guest.
+  JournalKeyring? get journalKeys => _journalKeys;
 
   bool _syncing = false;
   bool get syncing => _syncing;
@@ -207,8 +213,15 @@ class AppSession extends ChangeNotifier {
     _sync = null;
     _consents = null;
     _account = null;
+    _journalKeys = null;
     final db = _database?.db;
     if (cloud == null || db == null) return;
+    _journalKeys = JournalKeyring(
+      db,
+      manager.keyStore,
+      workspaceId: _database!.workspaceId,
+      session: cloud,
+    );
     _sync = SyncEngine(
       db,
       cloud,
@@ -216,6 +229,8 @@ class AppSession extends ChangeNotifier {
       onRemoteHold: (hold) {
         _safety?.adoptRemote(hold: hold, today: today);
       },
+      journal: () => _journal,
+      keyring: _journalKeys,
     );
     _consents = ConsentClient(db, cloud, now: now);
     _account = AccountClient(cloud);

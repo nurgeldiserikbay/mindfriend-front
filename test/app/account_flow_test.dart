@@ -288,6 +288,85 @@ void main() {
     expect(cloud.to('/v1/consents').last.body!['decision'], 'revoke');
   });
 
+  testWidgets('journal sync: separate consent, passphrase twice, only the '
+      'wrapped key leaves the device', (tester) async {
+    final cloud = _cloud();
+    var rev = 0;
+    Map<String, Object?>? envelope;
+    cloud.routes['POST /v1/consents'] = (_) => json(200, {
+      'data': {'id': 'k', 'revision': ++rev},
+    });
+    cloud.routes['POST /v1/auth/refresh'] = (_) => json(200, tokens());
+    cloud.routes['POST /v1/sync'] = (c) => json(200, {
+      'data': {
+        'cursor': 'c1',
+        'hasMore': false,
+        'resetRequired': false,
+        'results': [
+          for (final ch
+              in (c.body!['changes']! as List).cast<Map<String, Object?>>())
+            {
+              'operationId': ch['operationId'],
+              'status': 'applied',
+              'revision': 1,
+            },
+        ],
+        'changes': [],
+      },
+    });
+    cloud.routes['GET /v1/journal-key'] = (_) => envelope == null
+        ? error(404, 'not_found')
+        : json(200, {'data': envelope});
+    cloud.routes['PUT /v1/journal-key'] = (c) {
+      envelope = {...c.body!, 'revision': 1}..remove('expectedRevision');
+      return json(200, {'data': envelope});
+    };
+    final session = await pumpSessionApp(
+      tester,
+      locale: const Locale('en'),
+      cloudApi: cloud.api,
+    );
+    await _signIn(tester);
+    await _openAccount(tester);
+    expect(find.byKey(const Key('diary-consent')), findsNothing);
+    await _tap(tester, find.byKey(const Key('sync-consent')));
+    await _tap(tester, find.byKey(const Key('sync-consent-confirm')));
+    await _tap(tester, find.byKey(const Key('diary-consent')));
+    await _tap(tester, find.byKey(const Key('diary-consent-confirm')));
+    expect(session.consents!.granted('diary_sync'), isTrue);
+
+    await _tap(tester, find.byKey(const Key('diary-set')));
+    await tester.enterText(find.byKey(const Key('diary-pass')), 'short');
+    await tester.enterText(find.byKey(const Key('diary-pass-repeat')), 'short');
+    await _tap(tester, find.byKey(const Key('diary-pass-ok')));
+    expect(find.text('The passphrase is too short.'), findsOneWidget);
+    const pass = 'a long journal passphrase';
+    await tester.enterText(find.byKey(const Key('diary-pass')), pass);
+    await tester.enterText(
+      find.byKey(const Key('diary-pass-repeat')),
+      '$pass!',
+    );
+    await _tap(tester, find.byKey(const Key('diary-pass-ok')));
+    expect(find.text('The passphrases do not match.'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('diary-pass-repeat')), pass);
+    await _tap(tester, find.byKey(const Key('diary-pass-ok')));
+    for (
+      var i = 0;
+      i < 20 && find.byKey(const Key('diary-ready')).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+    }
+    final put = cloud.to('/v1/journal-key').where((c) => c.method == 'PUT');
+    expect(put, hasLength(1));
+    expect(put.single.body!['expectedRevision'], 0);
+    expect(put.single.body.toString(), isNot(contains(pass)));
+    expect(find.byKey(const Key('diary-ready')), findsOneWidget);
+  });
+
   testWidgets('U19 guest import: only after an explicit category choice', (
     tester,
   ) async {

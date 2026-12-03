@@ -12,9 +12,11 @@ import 'package:mindfriend/cloud/cloud_auth.dart';
 import 'package:mindfriend/cloud/cloud_config.dart';
 import 'package:mindfriend/cloud/credentials.dart';
 import 'package:mindfriend/cloud/guest_import.dart';
+import 'package:mindfriend/cloud/journal_key.dart';
 import 'package:mindfriend/cloud/sync_engine.dart';
 import 'package:mindfriend/core/engine/task_transitions.dart';
 import 'package:mindfriend/core/time/local_date.dart';
+import 'package:mindfriend/data/journal/journal_repository.dart';
 import 'package:mindfriend/data/program_repository.dart';
 import 'package:mindfriend/data/review_repository.dart';
 import 'package:mindfriend/data/safety_repository.dart';
@@ -434,4 +436,84 @@ void main() {
       throwsA(isA<CloudError>().having((e) => e.status, 'status', 401)),
     );
   }, skip: skip);
+
+  test(
+    'journal: second device unlocks with the passphrase; server holds only '
+    'ciphertext; deletion reaches the other device',
+    () async {
+      final email =
+          'journal-${DateTime.now().microsecondsSinceEpoch}@example.test';
+      final day = LocalDate(2026, 12, 3);
+
+      Future<(SyncEngine, JournalRepository, JournalKeyring)> device(
+        String name,
+      ) async {
+        final keys = InMemoryKeyStore();
+        final manager = testManager(keys: keys);
+        addTearDown(manager.close);
+        final s = await signIn(
+          email,
+          ws: name,
+          on: CredentialStore(InMemoryKeyStore()),
+        );
+        final ws = await manager.createAccount(s.workspaceId);
+        final journal = JournalRepository(
+          ws.db,
+          key: ws.journalKey,
+          now: () => DateTime.now().millisecondsSinceEpoch,
+        );
+        final keyring = JournalKeyring(
+          ws.db,
+          keys,
+          workspaceId: ws.workspaceId,
+          session: s,
+        );
+        final engine = SyncEngine(
+          ws.db,
+          s,
+          deviceId: s.deviceId,
+          journal: () => journal,
+          keyring: keyring,
+        );
+        final consents = ConsentClient(
+          ws.db,
+          s,
+          now: () => DateTime.now().millisecondsSinceEpoch,
+        );
+        for (final p in [CloudPurpose.sync, CloudPurpose.diarySync]) {
+          await consents.set(
+            p,
+            grant: true,
+            policyVersion: 'privacy-dev',
+            idempotencyKey: CloudApi.newKey(),
+          );
+        }
+        return (engine, journal, keyring);
+      }
+
+      final (aSync, aJournal, aKeys) = await device('a');
+      await aKeys.create('a long journal passphrase');
+      final id = aJournal.add('synthetic entry text', date: day);
+      await aSync.run();
+
+      final (bSync, bJournal, bKeys) = await device('b');
+      await bSync.run();
+      expect(bJournal.list(), isEmpty);
+      expect(bSync.journalSync.waiting, 1);
+      await expectLater(
+        bKeys.unlock('not the passphrase'),
+        throwsA(isA<JournalWrongPassphrase>()),
+      );
+      await bKeys.unlock('a long journal passphrase');
+      await bSync.run();
+      expect(bJournal.list().single.text, 'synthetic entry text');
+
+      aJournal.delete(id, expectedRevision: 1);
+      await aSync.run();
+      await bSync.run();
+      expect(bJournal.list(), isEmpty);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
 }
