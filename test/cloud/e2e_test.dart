@@ -419,6 +419,52 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  test(
+    'C65 step-up renews recent auth without a new session',
+    () async {
+      final email =
+          'stepup-${DateTime.now().microsecondsSinceEpoch}@example.test';
+      final s = await signIn(
+        email,
+        ws: 'stepup',
+        on: CredentialStore(InMemoryKeyStore()),
+      );
+      String id;
+      while (true) {
+        try {
+          id = await s.requestStepUp(idempotencyKey: CloudApi.newKey());
+          break;
+        } on CloudError catch (e) {
+          // Same mailbox cooldown as sign-in.
+          if (e.status != 429 || e.retryAfter == null) rethrow;
+          await Future<void>.delayed(
+            e.retryAfter! + const Duration(seconds: 1),
+          );
+        }
+      }
+      await expectLater(
+        s.confirmStepUp(
+          challengeId: id,
+          code: '000000',
+          idempotencyKey: CloudApi.newKey(),
+        ),
+        throwsA(
+          isA<CloudError>().having((e) => e.code, 'code', 'invalid_code'),
+        ),
+      );
+      final before = await s.accessToken();
+      await s.confirmStepUp(
+        challengeId: id,
+        code: lastCode(email),
+        idempotencyKey: CloudApi.newKey(),
+      );
+      expect(await s.accessToken(), before);
+      expect((await s.send('GET', '/v1/me/sessions')).status, 200);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
   test('export request and account deletion revoke the session', () async {
     final s = await signIn(
       'delete-${DateTime.now().microsecondsSinceEpoch}@example.test',

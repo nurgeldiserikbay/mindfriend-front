@@ -319,10 +319,16 @@ void main() {
     expect(await store.deviceId(), a);
   });
 
-  test('re-authentication must stay on the same account', () async {
+  test('C65 step-up keeps the session and its tokens', () async {
     final cloud = FakeCloud({
-      'POST /v1/auth/logout': (_) => json(200, {
-        'data': {'ok': true},
+      'POST /v1/auth/step-up/challenge': (_) => json(200, {
+        'data': {
+          'challengeId': '00000000-0000-4000-8000-0000000000c9',
+          'expiresAt': '2026-12-01T05:10:00Z',
+        },
+      }),
+      'POST /v1/auth/step-up/verify': (_) => json(200, {
+        'data': {'recentAuthAt': '2026-12-01T05:00:00Z'},
       }),
     });
     final store = CredentialStore(InMemoryKeyStore());
@@ -339,28 +345,21 @@ void main() {
       clock: () => DateTime.utc(2026, 12, 1, 5),
       initial: first,
     );
-    final other = TokenGrant.parse(
-      tokens(account: '00000000-0000-4000-8000-00000000a002')['data']!
-          as Map<String, Object?>,
-      DateTime.utc(2026, 12, 1, 5),
+    final id = await session.requestStepUp(idempotencyKey: 'k1');
+    expect(id, '00000000-0000-4000-8000-0000000000c9');
+    await session.confirmStepUp(
+      challengeId: id,
+      code: ' 123456 ',
+      idempotencyKey: 'k2',
     );
-    await expectLater(
-      session.reauthenticated(other),
-      throwsA(
-        isA<CloudError>().having((e) => e.code, 'code', 'different_account'),
-      ),
-    );
+    final verify = cloud.to('/v1/auth/step-up/verify').single;
+    expect(verify.body, {'challengeId': id, 'code': '123456'});
+    expect(verify.headers['authorization'], 'Bearer ${first.accessToken}');
+    expect(cloud.to('/v1/auth/logout'), isEmpty);
     expect(
       (await store.read('ws'))!.refreshToken,
       first.credentials.refreshToken,
     );
-    final same = TokenGrant.parse(
-      tokens(refresh: 'refresh-2-${'z' * 32}')['data']! as Map<String, Object?>,
-      DateTime.utc(2026, 12, 1, 5),
-    );
-    await session.reauthenticated(same);
-    expect(cloud.to('/v1/auth/logout'), hasLength(1));
-    expect((await store.read('ws'))!.refreshToken, startsWith('refresh-2-'));
-    expect(await session.accessToken(), same.accessToken);
+    expect(await session.accessToken(), first.accessToken);
   });
 }
