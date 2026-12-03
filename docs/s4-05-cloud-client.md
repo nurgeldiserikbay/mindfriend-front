@@ -82,9 +82,8 @@ Scope: observations and check-ins of a signed-in account workspace.
 
 Not synced yet (recorded as gaps in docs):
 - Journal entries: need the cross-device journal key scheme (ADR-28).
-- Program enrollments and tasks: the back has no enrollment-creation
-  endpoint and `taskCreate` is pending, so a device cannot create them
-  remotely.
+- Program enrollments, plans, tasks and the safety hold: synced since
+  S4-06 below.
 
 Tests: `test/cloud/sync_engine_test.dart` (11),
 `test/app/account_flow_test.dart` (consent with explicit choice and
@@ -159,3 +158,48 @@ back needs an initialised deletion ledger file (deployment step).
 
 Tests: `test/cloud/catalog_client_test.dart` (keys, 304, older release,
 unknown key, tampered body, revocation applied through the session).
+
+## S4-06: programs, plans, tasks and the safety hold (C24/C64)
+
+Owner decision 2026-12-03: the device builds the plan and tasks offline;
+the server checks and stores them; other devices receive them. Code:
+`lib/cloud/program_sync.dart`, called by `SyncEngine`; migration V8
+rebuilds `outbox` and `sync_shadow` with the program entities.
+
+- Uploads (sync kinds): `enrollment` (state, pausedFrom and plan under one
+  revision; local revision = enrollment + plan revision; a change of the
+  hold projection only is not sent), `enrollmentTransition` (codes only),
+  `taskCreate`, `taskEvent` (event id = operation id; `expectedVersion` is
+  the server revision of the task when sent; one event per task per round,
+  in order). Transitions and tasks wait for their enrollment, events for
+  their task.
+- What goes up after a consent grant: the enrollment's current state
+  always (the safety hold needs it on the server); task, event and
+  transition history from before the grant only with "include existing"
+  (doc 28).
+- A task created on two devices: the first id wins; this device moves its
+  own events, reminders and task notes onto that id and sends the events
+  on top of it (SYNC-34). Tasks refused while held, or before their
+  enrollment reached the server, are sent again on a later pass.
+- Not expressible on the server, kept on the device: a reschedule without
+  a time (no window), a correction with no earlier final event.
+- Feed: another device's enrollment and plan land unless this device has
+  an unsent change (then the choice is the user's) or another running
+  program; tasks land unless this device has unsent events for them.
+  Program history is never removed by a feed entry or a snapshot reset.
+- Safety hold: `SafetyRepository.activate/release` queue into
+  `hold_outbox`; each pass sends it before the ordinary batch (and once
+  more after it, for enrollments the server just learned about). A
+  release carries the server epoch this device saw (plus its own unsent
+  activations) and the current revision; if the server epoch moved, the
+  release is not sent and the device holds again (HOLD-05, SYNC-38). A
+  hold or release seen in the feed is adopted (`adoptRemote`) unless a
+  local operation is still queued (SYNC-11, SYNC-37); adopting a hold on a
+  program the server already paused cancels only the tasks the server
+  does not know. `AppSession.holdChanged` starts a pass right after a
+  local activation or release.
+
+Tests: `test/cloud/program_sync_test.dart` (8), e2e "two devices share a
+program, its plan, tasks and the safety hold" (passed 2026-12-03 against a
+local back with the bundled catalog seeded into `program_version` and
+`program_card`).

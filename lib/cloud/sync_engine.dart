@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../data/db/tx.dart';
 import 'cloud_api.dart';
 import 'cloud_auth.dart';
+import 'program_sync.dart';
 
 /// Cloud purposes the user grants separately (doc 16, 27).
 abstract final class CloudPurpose {
@@ -101,6 +102,7 @@ class ConsentClient {
       }
       if (purpose == CloudPurpose.sync && grant && !includeExisting) {
         SyncEngine._baseline(_db);
+        ProgramSync.baseline(_db);
       }
     });
   }
@@ -132,13 +134,22 @@ class SyncEngine {
     required this.deviceId,
     Uuid? uuid,
     this.batch = 100,
-  }) : _uuid = uuid ?? const Uuid();
+    RemoteHold? onRemoteHold,
+  }) : _uuid = uuid ?? const Uuid() {
+    _program = ProgramSync(
+      _db,
+      _session,
+      uuid: _uuid,
+      onRemoteHold: onRemoteHold,
+    );
+  }
 
   final Database _db;
   final CloudSession _session;
   final String deviceId;
   final int batch;
   final Uuid _uuid;
+  late final ProgramSync _program;
 
   bool get _granted {
     final r = _db.select(
@@ -190,6 +201,7 @@ class SyncEngine {
           queued++;
         }
       }
+      queued += _program.collect();
     });
     return queued;
   }
@@ -212,12 +224,40 @@ class SyncEngine {
     );
     var sent = 0, received = 0;
     var reset = false;
+    // Safety hold first: other devices learn it before anything else.
+    await _program.dispatchHolds();
     for (var round = 0; round < 50; round++) {
-      final pending = _db.select(
+      final pending = <Row>[];
+      final changes = <Map<String, Object?>>[];
+      final enrollmentsInBatch = <String>{};
+      final tasksInBatch = <String>{};
+      for (final r in _db.select(
         "SELECT * FROM outbox WHERE purpose = 'sync' AND status = 'pending' "
-        'ORDER BY rowid LIMIT ?',
-        [batch],
-      );
+        'ORDER BY rowid',
+      )) {
+        if (pending.length >= batch) break;
+        final entity = r['entity'] as String;
+        final Map<String, Object?>? change;
+        if (ProgramEntity.all.contains(entity)) {
+          change = _program.prepare(
+            r,
+            _payload(r),
+            enrollmentsInBatch: enrollmentsInBatch,
+            tasksInBatch: tasksInBatch,
+          );
+        } else {
+          change = {
+            'operationId': r['operation_id'],
+            'entityId': _payload(r)['entityId'],
+            'baseRevision': r['base_revision'],
+            'kind': _kinds[entity],
+            'payload': _payload(r)['payload'],
+          };
+        }
+        if (change == null) continue; // Waits for what it depends on.
+        pending.add(r);
+        changes.add(change);
+      }
       final ids = [for (final r in pending) r['operation_id'] as String];
       if (ids.isNotEmpty) {
         _db.execute(
@@ -230,20 +270,7 @@ class SyncEngine {
         res = await _session.send(
           'POST',
           '/v1/sync',
-          body: {
-            'cursor': _cursor(),
-            'deviceId': deviceId,
-            'changes': [
-              for (final r in pending)
-                {
-                  'operationId': r['operation_id'],
-                  'entityId': _payload(r)['entityId'],
-                  'baseRevision': r['base_revision'],
-                  'kind': _kinds[r['entity']],
-                  'payload': _payload(r)['payload'],
-                },
-            ],
-          },
+          body: {'cursor': _cursor(), 'deviceId': deviceId, 'changes': changes},
           idempotencyKey: _uuid.v4(),
         );
       } on CloudError catch (e) {
@@ -264,27 +291,30 @@ class SyncEngine {
         reset = true;
         continue;
       }
-      final changes = (data['changes']! as List).cast<Map<String, Object?>>();
+      final remote = (data['changes']! as List).cast<Map<String, Object?>>();
       _db.transaction(() {
         for (final r
             in (data['results']! as List).cast<Map<String, Object?>>()) {
           _result(r);
         }
-        for (final c in changes) {
+        for (final c in remote) {
           _applyRemote(c);
         }
         _setCursor(data['cursor']! as String);
       });
       sent += pending.length;
-      received += changes.length;
+      received += remote.length;
       final more = data['hasMore'] == true;
       final left = _db
           .select(
             "SELECT 1 FROM outbox WHERE purpose = 'sync' AND status = 'pending' LIMIT 1",
           )
           .isNotEmpty;
-      if (!more && !left) break;
+      // Nothing was sendable: the rest waits for a later pass.
+      if (!more && (!left || pending.isEmpty)) break;
     }
+    // Holds of enrollments the server learned about in this pass.
+    await _program.dispatchHolds();
     _db.execute('UPDATE sync_state SET last_success = ?', [
       DateTime.now().toUtc().millisecondsSinceEpoch,
     ]);
@@ -307,7 +337,12 @@ class SyncEngine {
         entity: r['entity'] as String,
         entityId: _payload(r)['entityId'] as String,
         local: (_payload(r)['payload'] as Map).cast<String, Object?>(),
-        remote: r['remote_payload'] == null
+        remote: ProgramEntity.all.contains(r['entity'])
+            ? _program.remoteFor(
+                r['entity'] as String,
+                _payload(r)['entityId'] as String,
+              )
+            : r['remote_payload'] == null
             ? null
             : (jsonDecode(r['remote_payload'] as String) as Map)
                   .cast<String, Object?>(),
@@ -321,6 +356,14 @@ class SyncEngine {
         operationId,
       ]);
       if (r.isEmpty) return;
+      if (r.first['entity'] == ProgramEntity.event) {
+        // An event keeps its own id as operation id (C45).
+        _db.execute(
+          "UPDATE outbox SET status = 'pending' WHERE operation_id = ?",
+          [operationId],
+        );
+        return;
+      }
       final p = _payload(r.first);
       final shadow = _shadow(
         r.first['entity'] as String,
@@ -348,6 +391,10 @@ class SyncEngine {
       ]);
       if (r.isEmpty) return;
       final entity = r.first['entity'] as String;
+      if (ProgramEntity.all.contains(entity)) {
+        _program.useCloud(r.first);
+        return;
+      }
       final id = _payload(r.first)['entityId'] as String;
       _db.execute('DELETE FROM outbox WHERE operation_id = ?', [operationId]);
       final shadow = _shadow(entity, id);
@@ -380,6 +427,10 @@ class SyncEngine {
     ]);
     if (row.isEmpty) return;
     final entity = row.first['entity'] as String;
+    if (ProgramEntity.all.contains(entity)) {
+      _program.result(row.first, r);
+      return;
+    }
     final p = _payload(row.first);
     final id = p['entityId'] as String;
     switch (r['status']) {
@@ -407,6 +458,10 @@ class SyncEngine {
   /// Server change → local row, unless the user has an unsent or
   /// conflicting edit of the same entry (SYNC-12: never lose local edits).
   void _applyRemote(Map<String, Object?> c) {
+    if (programRemote.containsKey(c['kind'])) {
+      _program.applyRemote(c);
+      return;
+    }
     final entity = _entities[c['kind']];
     if (entity == null) return; // Kinds this client does not hold yet.
     final id = c['entityId']! as String;
@@ -563,6 +618,9 @@ class SyncEngine {
       for (final s in _db.select('SELECT entity, id FROM sync_shadow')) {
         final entity = s['entity'] as String;
         final id = s['id'] as String;
+        // Program history is kept; only observations and check-ins follow
+        // the server's removals.
+        if (ProgramEntity.all.contains(entity)) continue;
         if (seen.contains('$entity:$id') || _hasLocalEdit(entity, id)) continue;
         if ((_shadow(entity, id)?['server_revision'] as int? ?? 0) == 0) {
           continue; // Baseline entries never reached the server.

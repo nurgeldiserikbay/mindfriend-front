@@ -141,6 +141,14 @@ class AppSession extends ChangeNotifier {
     }
   }
 
+  /// After a local safety hold activation or release: the screen updates
+  /// at once and, for an account, the change is sent right away so other
+  /// devices hold too (doc 45). Offline it waits in the hold queue.
+  void holdChanged() {
+    changed();
+    if (_sync != null) unawaited(syncNow());
+  }
+
   /// The guest workspace on this device, if any.
   Future<String?> guestWorkspaceId() async {
     final state = await manager.registry.load();
@@ -201,7 +209,14 @@ class AppSession extends ChangeNotifier {
     _account = null;
     final db = _database?.db;
     if (cloud == null || db == null) return;
-    _sync = SyncEngine(db, cloud, deviceId: cloud.deviceId);
+    _sync = SyncEngine(
+      db,
+      cloud,
+      deviceId: cloud.deviceId,
+      onRemoteHold: (hold) {
+        _safety?.adoptRemote(hold: hold, today: today);
+      },
+    );
     _consents = ConsentClient(db, cloud, now: now);
     _account = AccountClient(cloud);
   }

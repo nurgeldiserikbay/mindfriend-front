@@ -99,7 +99,7 @@ class ProgressScreen extends StatelessWidget {
                           source: DangerSignal.sigB,
                           today: today,
                         );
-                        session.changed();
+                        session.holdChanged();
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const SupportScreen(),

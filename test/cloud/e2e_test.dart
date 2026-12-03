@@ -13,11 +13,14 @@ import 'package:mindfriend/cloud/cloud_config.dart';
 import 'package:mindfriend/cloud/credentials.dart';
 import 'package:mindfriend/cloud/guest_import.dart';
 import 'package:mindfriend/cloud/sync_engine.dart';
+import 'package:mindfriend/core/engine/task_transitions.dart';
 import 'package:mindfriend/core/time/local_date.dart';
 import 'package:mindfriend/data/program_repository.dart';
 import 'package:mindfriend/data/review_repository.dart';
+import 'package:mindfriend/data/safety_repository.dart';
 import 'package:mindfriend/data/workspace/key_store.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:timezone/timezone.dart' as tz;
 
 import '../core/fixtures.dart';
 import '../data/db_test_utils.dart';
@@ -203,6 +206,119 @@ void main() {
       expect((await syncB.run()).conflicts, 0);
       await syncA.run();
       expect(reviewsA.latestCheckIn('perceived_tension', day, day), 1);
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'two devices share a program, its plan, tasks and the safety hold',
+    () async {
+      location('Asia/Almaty');
+      final email =
+          'program-${DateTime.now().microsecondsSinceEpoch}@example.test';
+      int now() => DateTime.now().millisecondsSinceEpoch;
+      final today = LocalDate.ofWallClock(
+        tz.TZDateTime.now(tz.getLocation('Asia/Almaty')),
+      );
+
+      Future<(SyncEngine, ProgramRepository, SafetyRepository)> device(
+        String name,
+      ) async {
+        final manager = testManager();
+        addTearDown(manager.close);
+        final s = await signIn(
+          email,
+          ws: name,
+          on: CredentialStore(InMemoryKeyStore()),
+        );
+        final db = (await manager.createAccount(s.workspaceId)).db;
+        final programs = ProgramRepository(
+          db,
+          catalog: loadCatalog(),
+          now: now,
+          publicBuild: false,
+        )..installCatalog();
+        final safety = SafetyRepository(db, programs: programs, now: now);
+        await ConsentClient(db, s, now: now).set(
+          CloudPurpose.sync,
+          grant: true,
+          policyVersion: 'dev',
+          idempotencyKey: CloudApi.newKey(),
+        );
+        return (
+          SyncEngine(
+            db,
+            s,
+            deviceId: s.deviceId,
+            onRemoteHold: (hold) =>
+                safety.adoptRemote(hold: hold, today: today),
+          ),
+          programs,
+          safety,
+        );
+      }
+
+      final (syncA, programsA, safetyA) = await device('pa');
+      final e = programsA.enroll(
+        programId: 'P02',
+        withBaseline: false,
+        today: today,
+        timezone: 'Asia/Almaty',
+      );
+      programsA.generateToday(today: today);
+      programsA.setTaskCap(e.id, 2);
+      final t = programsA.occurrencesOn(today).single;
+      programsA.tasks.apply(
+        operationId: CloudApi.newKey(),
+        occurrenceId: t.id,
+        type: TaskEventType.inProgress,
+        expectedRevision: t.revision,
+      );
+      final up = await syncA.run();
+      expect(up.conflicts, 0);
+      expect(syncA.conflicts(), isEmpty);
+
+      final (syncB, programsB, safetyB) = await device('pb');
+      await syncB.run();
+      final onB = programsB.currentEnrollment()!;
+      expect(onB.id, e.id);
+      expect(onB.taskCap, 2);
+      expect(onB.state.name, 'active');
+      final tB = programsB.occurrencesOn(today).single;
+      expect([tB.id, tB.status], [t.id, 'in_progress']);
+
+      // B holds; A learns it on its next pass.
+      safetyB.activate(
+        operationId: CloudApi.newKey(),
+        source: DangerSignal.sigA,
+        today: today,
+      );
+      await syncB.run();
+      expect(syncB.conflicts(), isEmpty);
+      await syncA.run();
+      expect(safetyA.state.active, isTrue);
+      expect(programsA.currentEnrollment()!.state.name, 'paused');
+
+      // A releases with confirmation; B follows. The program stays paused.
+      safetyA.release(
+        operationId: CloudApi.newKey(),
+        confirmed: true,
+        expectedEpoch: safetyA.state.epoch,
+      );
+      await syncA.run();
+      expect(syncA.conflicts(), isEmpty);
+      await syncB.run();
+      expect(safetyB.state.active, isFalse);
+      expect(programsB.currentEnrollment()!.state.name, 'paused');
+
+      // B resumes; A receives it.
+      programsB.resume(e.id);
+      await syncB.run();
+      await syncA.run();
+      expect(programsA.currentEnrollment()!.state.name, 'active');
+      expect(syncA.conflicts(), isEmpty);
+      expect(syncB.conflicts(), isEmpty);
     },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 3)),

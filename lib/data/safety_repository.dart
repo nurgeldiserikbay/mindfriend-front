@@ -2,6 +2,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/engine/scheduler.dart';
+import '../core/engine/task_transitions.dart';
 import '../core/time/local_date.dart';
 import 'db/tx.dart';
 import 'program_repository.dart';
@@ -86,6 +87,7 @@ class SafetyRepository {
         "UPDATE proposal SET status = 'expired' WHERE enrollment_id = ? AND status = 'pending'",
         [e.id],
       );
+      _enqueue(operationId, e.id, 'activate', epoch, null);
     }
     return state;
   });
@@ -113,9 +115,115 @@ class SafetyRepository {
     );
     _record(operationId, 'release', null, current.epoch);
     final e = programs.currentEnrollment();
-    if (e != null) _project(e.id, hold: false, epoch: current.epoch);
+    if (e != null) {
+      _project(e.id, hold: false, epoch: current.epoch);
+      final server = _serverHold(e.id);
+      _enqueue(
+        operationId,
+        e.id,
+        'release',
+        server.epoch,
+        server.revision < 1 ? 1 : server.revision,
+      );
+    }
     return state;
   });
+
+  /// The account's hold changed on another device (doc 45). Applied like a
+  /// local activation or release, but nothing is queued for the server,
+  /// which already has it. A remote release only arrives here when this
+  /// device has no activation of its own still to send.
+  HoldState adoptRemote({required bool hold, required LocalDate today}) =>
+      _db.transaction(() {
+        final current = state;
+        if (current.active == hold) return current;
+        if (hold) {
+          final epoch = current.epoch + 1;
+          _db.execute(
+            'UPDATE safety_control SET hold = 1, hold_epoch = ?, disable_epoch = disable_epoch + 1, '
+            'updated_at = ? WHERE id = 1',
+            [epoch, now()],
+          );
+          _record(_uuid.v4(), 'activate', null, epoch);
+          _db.execute(
+            "UPDATE restriction_rule SET state = 'disabled', revision = revision + 1 WHERE state = 'authorized'",
+          );
+          final e = programs.currentEnrollment();
+          if (e != null) {
+            if (e.state == EnrollmentState.baseline ||
+                e.state == EnrollmentState.active ||
+                e.state == EnrollmentState.maintenance) {
+              programs.pause(e.id, today: today, reason: 'paused_by_hold');
+            } else if (e.state == EnrollmentState.paused) {
+              // Paused by the server already: tasks the server knows are
+              // cancelled by the device that held; this device cancels the
+              // ones only it has.
+              for (final r in _db.select(
+                "SELECT id, revision FROM task_occurrence t WHERE enrollment_id = ? AND local_date >= ? "
+                "AND effective_status = 'planned' AND NOT EXISTS (SELECT 1 FROM sync_shadow s "
+                "WHERE s.entity = 'task_create' AND s.id = t.id AND s.server_revision > 0)",
+                [e.id, today.toString()],
+              )) {
+                programs.tasks.apply(
+                  operationId: _uuid.v4(),
+                  occurrenceId: r['id'] as String,
+                  type: TaskEventType.cancelled,
+                  expectedRevision: r['revision'] as int,
+                  reason: 'paused_by_hold',
+                );
+              }
+            }
+            _project(e.id, hold: true, epoch: epoch);
+            _db.execute(
+              "UPDATE proposal SET status = 'expired' WHERE enrollment_id = ? AND status = 'pending'",
+              [e.id],
+            );
+          }
+        } else {
+          _db.execute(
+            'UPDATE safety_control SET hold = 0, updated_at = ? WHERE id = 1',
+            [now()],
+          );
+          _record(_uuid.v4(), 'release', null, current.epoch);
+          final e = programs.currentEnrollment();
+          if (e != null) _project(e.id, hold: false, epoch: current.epoch);
+        }
+        return state;
+      });
+
+  /// Server hold epoch and revision this device last saw for [enrollmentId],
+  /// counting its own activations not sent yet (each raises the epoch).
+  ({int epoch, int revision}) _serverHold(String enrollmentId) {
+    final shadow = _db.select(
+      "SELECT server_revision, json_extract(remote_payload, '\$.holdEpoch') AS epoch "
+      "FROM sync_shadow WHERE entity = 'enrollment' AND id = ?",
+      [enrollmentId],
+    ).firstOrNull;
+    final pending =
+        _db.select(
+              "SELECT count(*) n FROM hold_outbox WHERE enrollment_id = ? AND action = 'activate' "
+              "AND status IN ('pending','sending')",
+              [enrollmentId],
+            ).first['n']
+            as int;
+    return (
+      epoch: ((shadow?['epoch'] as int?) ?? 0) + pending,
+      revision: (shadow?['server_revision'] as int?) ?? 0,
+    );
+  }
+
+  /// Queued for the account's server; a guest workspace never sends it.
+  void _enqueue(
+    String operationId,
+    String enrollmentId,
+    String action,
+    int epoch,
+    int? expectedRevision,
+  ) => _db.execute(
+    'INSERT OR IGNORE INTO hold_outbox(operation_id, enrollment_id, action, hold_epoch, expected_revision, created_at, status) '
+    "VALUES (?, ?, ?, ?, ?, ?, 'pending')",
+    [operationId, enrollmentId, action, epoch, expectedRevision, now()],
+  );
 
   bool _seen(String operationId) => _db.select(
     'SELECT 1 FROM safety_operation WHERE operation_id = ?',

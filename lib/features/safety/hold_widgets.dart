@@ -133,7 +133,7 @@ class HoldReleaseScreen extends StatelessWidget {
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text(l10n.holdReleaseStale)));
     }
-    session.changed();
+    session.holdChanged();
   }
 }
 
