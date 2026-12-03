@@ -128,6 +128,30 @@ DROP TABLE sync_shadow;
 ALTER TABLE sync_shadow_v8 RENAME TO sync_shadow;
 ''';
 
+/// Journal sync (ADR-29): the shadow tracks journal entries; the account
+/// journal key version this device holds (the key is in the OS keystore);
+/// received entries waiting for the key or their task.
+const String _journalSyncV9 = r'''
+CREATE TABLE sync_shadow_v9(
+  entity TEXT NOT NULL CHECK(entity IN ('observation','check_in','enrollment','enrollment_transition','task_create','task_event','journal_entry')),
+  id TEXT NOT NULL,
+  local_revision INTEGER NOT NULL CHECK(local_revision >= 0),
+  server_revision INTEGER NOT NULL CHECK(server_revision >= 0),
+  remote_payload TEXT,
+  PRIMARY KEY(entity, id)
+);
+INSERT INTO sync_shadow_v9 SELECT * FROM sync_shadow;
+DROP TABLE sync_shadow;
+ALTER TABLE sync_shadow_v9 RENAME TO sync_shadow;
+CREATE TABLE journal_sync_key(key_version INTEGER NOT NULL CHECK(key_version > 0));
+CREATE TABLE journal_inbox(
+  id TEXT PRIMARY KEY,
+  revision INTEGER NOT NULL CHECK(revision > 0),
+  key_version INTEGER NOT NULL CHECK(key_version > 0),
+  ciphertext BLOB NOT NULL
+);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -142,6 +166,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   const Migration(6, 'signed catalog state', _catalogV6),
   const Migration(7, 'sync shadow', _syncV7),
   const Migration(8, 'program sync', _programSyncV8),
+  const Migration(9, 'journal sync', _journalSyncV9),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;

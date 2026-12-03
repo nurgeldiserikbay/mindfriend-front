@@ -9,6 +9,7 @@ import '../../cloud/sync_engine.dart';
 import '../../data/workspace/workspace_registry.dart';
 import '../../l10n/app_localizations.dart';
 import 'cloud_data_section.dart';
+import 'journal_sync_section.dart';
 
 /// U18 Account: e-mail code sign-in, explicit terms for a new account
 /// (UX28), sign-out with a separate local retention choice (doc 27).
@@ -35,6 +36,7 @@ class AccountScreen extends StatelessWidget {
             Text(l10n.accountSignedIn),
             const SizedBox(height: AppTheme.spacing),
             const SyncSection(),
+            const JournalSyncSection(),
             const GuestImportSection(),
             const Divider(height: AppTheme.spacing * 3),
             const CloudDataSection(),
