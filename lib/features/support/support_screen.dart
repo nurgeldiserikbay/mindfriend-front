@@ -189,7 +189,7 @@ class _SignalSection extends StatelessWidget {
           source: DangerSignal.sigA,
           today: session.today,
         );
-        session.changed();
+        session.holdChanged();
       },
       child: Text(l10n.signalUnsafeNow, textAlign: TextAlign.center),
     );

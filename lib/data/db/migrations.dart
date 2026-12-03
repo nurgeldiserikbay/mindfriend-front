@@ -107,6 +107,27 @@ CREATE TABLE sync_shadow(
 );
 ''';
 
+/// Program sync (C24/C64): the outbox gains lifecycle transitions and the
+/// shadow tracks enrollments, transitions, task creations and task events.
+/// SQLite cannot change a CHECK, so both tables are rebuilt in order.
+const String _programSyncV8 = r'''
+CREATE TABLE outbox_v8(operation_id TEXT PRIMARY KEY, entity TEXT NOT NULL CHECK(entity IN ('goal','enrollment','enrollment_transition','task_create','task_event','observation','check_in','journal_entry')), base_revision INTEGER NOT NULL CHECK(base_revision>=0), payload TEXT NOT NULL, purpose TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','sending','conflict')));
+INSERT INTO outbox_v8 SELECT operation_id, entity, base_revision, payload, purpose, status FROM outbox ORDER BY rowid;
+DROP TABLE outbox;
+ALTER TABLE outbox_v8 RENAME TO outbox;
+CREATE TABLE sync_shadow_v8(
+  entity TEXT NOT NULL CHECK(entity IN ('observation','check_in','enrollment','enrollment_transition','task_create','task_event')),
+  id TEXT NOT NULL,
+  local_revision INTEGER NOT NULL CHECK(local_revision >= 0),
+  server_revision INTEGER NOT NULL CHECK(server_revision >= 0),
+  remote_payload TEXT,
+  PRIMARY KEY(entity, id)
+);
+INSERT INTO sync_shadow_v8 SELECT * FROM sync_shadow;
+DROP TABLE sync_shadow;
+ALTER TABLE sync_shadow_v8 RENAME TO sync_shadow;
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -120,6 +141,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   const Migration(5, 'restriction schedules', _restrictionsV5),
   const Migration(6, 'signed catalog state', _catalogV6),
   const Migration(7, 'sync shadow', _syncV7),
+  const Migration(8, 'program sync', _programSyncV8),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;

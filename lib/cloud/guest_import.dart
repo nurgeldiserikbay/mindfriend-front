@@ -5,9 +5,9 @@ import 'cloud_auth.dart';
 import 'sync_engine.dart';
 
 /// Categories a guest can bring into an account (doc 38). Journal,
-/// restrictions and credentials are never categories. Enrollments and tasks
-/// stay local for now: the account workspace does not receive them through
-/// sync yet (see docs/s4-05-cloud-client.md).
+/// restrictions and credentials are never categories. Guest programs and
+/// tasks are not imported: an account starts its own program, which then
+/// syncs (see docs/s4-05-cloud-client.md, S4-06).
 abstract final class ImportCategory {
   static const observations = 'observations';
   static const checkIns = 'checkIns';
