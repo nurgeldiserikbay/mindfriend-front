@@ -92,6 +92,104 @@ void main() {
     },
   );
 
+  group('C60 card bodies in a signed package', () {
+    Map<String, Object?> card(
+      String id,
+      int number, [
+      Map<String, Object?> over = const {},
+    ]) => {
+      'id': id,
+      'number': number,
+      'stage': 'selection',
+      'methodId': 'M01',
+      'title': 'Синтетическая карточка $id',
+      'instruction': 'Тестовая инструкция.\nВторая строка.',
+      'completionArtifact': 'Одна запись',
+      'durationMin': 2,
+      'durationMax': 10,
+      'sourceIds': ['E01'],
+      ...over,
+    };
+    Map<String, Object?> withCards(List<Object?>? cards) => {
+      ...releaseDoc(1),
+      'packages': [
+        {
+          'programId': 'P01',
+          'locale': 'ru',
+          'version': 1,
+          'draftId': '00000000-0000-4000-8000-000000000001',
+          'contentHash': 'a' * 64,
+          'manifestHash': 'b' * 64,
+          'title': 'Синтетическая программа',
+          'cardIds': ['C01', 'C02'],
+          'cards': ?cards,
+          'publishedAt': '2025-12-01T12:00:00.000Z',
+          'approvalExpiresAt': '2026-06-01T12:00:00.000Z',
+        },
+      ],
+    };
+
+    test('bodies are read and validated; older packages have none', () async {
+      final r = await verifier.verify(
+        await signer.sign(withCards([card('C01', 1), card('C02', 2)])),
+      );
+      final cards = r.packages.single.cards!;
+      expect(cards.map((c) => c.id), ['C01', 'C02']);
+      expect(cards.first.instruction, 'Тестовая инструкция.\nВторая строка.');
+      expect(cards.first.sourceIds, ['E01']);
+      final old = await verifier.verify(await signer.sign(withCards(null)));
+      expect(old.packages.single.cards, isNull);
+    });
+
+    for (final (name, cards) in [
+      ('ids differ', [card('C01', 1), card('C03', 2)]),
+      ('missing body', [card('C01', 1)]),
+      ('duplicate number', [card('C01', 1), card('C02', 1)]),
+      (
+        'markup',
+        [
+          card('C01', 1, {'title': '<b>x</b>'}),
+          card('C02', 2),
+        ],
+      ),
+      (
+        'outer whitespace',
+        [
+          card('C01', 1, {'title': ' x'}),
+          card('C02', 2),
+        ],
+      ),
+      (
+        'bad range',
+        [
+          card('C01', 1, {'durationMin': 9, 'durationMax': 3}),
+          card('C02', 2),
+        ],
+      ),
+      (
+        'unknown stage',
+        [
+          card('C01', 1, {'stage': 'other'}),
+          card('C02', 2),
+        ],
+      ),
+      (
+        'unknown field',
+        [
+          card('C01', 1, {'extra': 1}),
+          card('C02', 2),
+        ],
+      ),
+    ]) {
+      test('$name is refused', () async {
+        await expectLater(
+          verifier.verify(await signer.sign(withCards(cards))),
+          rejected('malformed_body'),
+        );
+      });
+    }
+  });
+
   test('no keys are pinned in any build until key custody exists', () {
     expect(pinnedContentKeys, isEmpty);
   });
