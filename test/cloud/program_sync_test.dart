@@ -246,6 +246,41 @@ void main() {
     expect(server.batches, hasLength(2), reason: 'nothing changed');
   });
 
+  test('C69 a date-only reschedule is sent with no window; a timed one '
+      'keeps the window it set', () async {
+    await grant();
+    start();
+    final t = task();
+    programs.tasks.apply(
+      operationId: '00000000-0000-4000-8000-0000000000e2',
+      occurrenceId: t.id,
+      type: TaskEventType.rescheduled,
+      expectedRevision: t.revision,
+      rescheduleDate: LocalDate(2026, 12, 2),
+      rescheduleMinute: 10 * 60,
+    );
+    programs.tasks.apply(
+      operationId: '00000000-0000-4000-8000-0000000000e3',
+      occurrenceId: t.id,
+      type: TaskEventType.rescheduled,
+      expectedRevision: t.revision + 1,
+      rescheduleDate: LocalDate(2026, 12, 3),
+    );
+    await engine.run();
+    final events = [
+      for (final c in server.sent('taskEvent')) c['payload']! as Map,
+    ];
+    expect(events, hasLength(2));
+    expect(events[0]['windowStart'], '2026-12-02T05:00:00.000Z');
+    expect(events[0]['windowEnd'], isNotNull);
+    expect(events[0]['localDate'], '2026-12-02');
+    expect(events[1], containsPair('windowStart', null));
+    expect(events[1], containsPair('windowEnd', null));
+    expect(events[1]['localDate'], '2026-12-03');
+    expect(events[1]['timezone'], _zone);
+    expect(db.select('SELECT * FROM outbox'), isEmpty);
+  });
+
   test('plan edit goes on top of the server revision; history from before '
       'the grant stays local', () async {
     final e = start();

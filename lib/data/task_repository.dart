@@ -287,7 +287,12 @@ class TaskRepository {
     }
     payload['from_date'] = occ.localDate.toString();
     payload['to_date'] = date.toString();
-    if (minute != null) payload['to_minute'] = minute;
+    if (minute != null) {
+      payload['to_minute'] = minute;
+      // The window this event set, so sync sends it even after later edits.
+      payload['to_window_start'] = start;
+      payload['to_window_end'] = end;
+    }
     _db.execute(
       'UPDATE task_occurrence SET local_date = ?, intended_time = ?, offset_minutes = ?, '
       'window_start = ?, window_end = ? WHERE id = ?',
