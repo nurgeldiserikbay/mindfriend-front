@@ -44,3 +44,12 @@ Server side: mindfriend-admin S5-02a (signing), mindfriend-back S5-02b
   `catalog_revoked_key` and refuses any later release signed with one of
   them (`revoked_key`), even with a higher sequence. A later release that no
   longer lists a key does not un-revoke it.
+
+## A10 safety directory in the release
+
+- A release may carry `safetyDirectory {revision, contentHash, publishedAt,
+  entries}` (mindfriend-admin #8). The verifier checks the doc 55 row shape
+  strictly and that `contentHash` is the SHA-256 of the canonical entries;
+  any mismatch rejects the whole release.
+- Not installed: the support screen keeps the bundled package
+  (`assets/safety`) until production keys are pinned, like card texts.

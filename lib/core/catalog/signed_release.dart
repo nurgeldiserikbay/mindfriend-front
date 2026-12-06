@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' as hashing;
 import 'package:cryptography/cryptography.dart';
 
 /// Signed catalog release from the admin service (ADR-14, SEC07; admin
@@ -47,6 +48,52 @@ class CatalogCardBody {
   final List<String> sourceIds;
 }
 
+/// A10/doc 55: one safety resource row inside a signed release.
+class CatalogSafetyEntry {
+  const CatalogSafetyEntry({
+    required this.country,
+    required this.id,
+    required this.kind,
+    required this.locale,
+    required this.label,
+    required this.contact,
+    required this.hours,
+    required this.sourceUrl,
+    required this.verifiedAt,
+    required this.expiresAt,
+    required this.reviewStatus,
+  });
+
+  final String country;
+  final String id;
+  final String kind;
+  final String locale;
+  final String label;
+  final String? contact;
+  final String? hours;
+  final String sourceUrl;
+  final String? verifiedAt;
+  final String? expiresAt;
+  final String reviewStatus;
+}
+
+/// The published safety directory under the release signature. Not
+/// installed yet: the bundled package stays the source until production
+/// keys are pinned (doc 55, INF07).
+class CatalogSafetyDirectory {
+  const CatalogSafetyDirectory({
+    required this.revision,
+    required this.contentHash,
+    required this.publishedAt,
+    required this.entries,
+  });
+
+  final int revision;
+  final String contentHash;
+  final DateTime publishedAt;
+  final List<CatalogSafetyEntry> entries;
+}
+
 class CatalogPackageRef {
   const CatalogPackageRef({
     required this.programId,
@@ -78,6 +125,7 @@ class CatalogRelease {
     required this.packages,
     required this.revocations,
     this.revokedKeyIds = const [],
+    this.safetyDirectory,
   });
 
   final int sequence;
@@ -90,6 +138,9 @@ class CatalogRelease {
   /// INF07/ADR-30: content keys revoked for good. The app records them and
   /// refuses any later release signed with one of them.
   final List<String> revokedKeyIds;
+
+  /// A10: absent before the first published directory.
+  final CatalogSafetyDirectory? safetyDirectory;
 }
 
 class ReleaseRejected implements Exception {
@@ -127,6 +178,20 @@ bool _plain(String v, int max) =>
       (c) => (c < 0x20 && c != 0x0a) || c == 0x7f || c == 0x3c || c == 0x3e,
     );
 const _locales = {'ru', 'kk', 'en'};
+const _kinds = {'emergency', 'helpline', 'text', 'web', 'guidance'};
+const _reviews = {'pending', 'approved', 'retired'};
+final _country = RegExp(r'^[A-Z]{2}$');
+final _entryId = RegExp(r'^[a-z0-9-]{1,64}$');
+final _date = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+bool _https(Object? v) {
+  if (v is! String || v.length > 500) return false;
+  final u = Uri.tryParse(v);
+  return u != null &&
+      u.scheme == 'https' &&
+      u.host.isNotEmpty &&
+      u.userInfo.isEmpty;
+}
 
 /// DER prefix of an Ed25519 SubjectPublicKeyInfo; the raw key follows.
 const _spkiPrefix = [
@@ -186,6 +251,104 @@ class CatalogVerifier {
     if (canonicalJson(doc) != body)
       throw const ReleaseRejected('not_canonical');
     return _parse(doc, keyId);
+  }
+
+  /// A10: strict doc 55 rows; the hash must match the canonical entries.
+  CatalogSafetyDirectory _directory(Map<String, Object?> d) {
+    const dirKeys = {'revision', 'contentHash', 'publishedAt', 'entries'};
+    const entryKeys = {
+      'country', 'id', 'kind', 'locale', 'label', 'contact', 'hours', //
+      'sourceUrl', 'verifiedAt', 'expiresAt', 'reviewStatus',
+    };
+    Never bad() => throw const ReleaseRejected('malformed_body');
+    if (d.length != dirKeys.length || !d.keys.every(dirKeys.contains)) bad();
+    final revision = d['revision'];
+    final hash = d['contentHash'];
+    final published = d['publishedAt'];
+    final raw = d['entries'];
+    if (revision is! int ||
+        revision < 1 ||
+        hash is! String ||
+        !_hash.hasMatch(hash) ||
+        published is! String ||
+        raw is! List<Object?> ||
+        raw.length > 500) {
+      bad();
+    }
+    final publishedAt = DateTime.tryParse(published) ?? bad();
+    final digest = hashing.sha256
+        .convert(utf8.encode(canonicalJson(raw)))
+        .toString();
+    if (digest != hash) bad();
+    String? opt(Object? v, bool Function(String) ok) => v == null
+        ? null
+        : v is String && ok(v)
+        ? v
+        : bad();
+    final seen = <String>{};
+    final entries = <CatalogSafetyEntry>[];
+    for (final e in raw) {
+      if (e is! Map<String, Object?> ||
+          e.length != entryKeys.length ||
+          !e.keys.every(entryKeys.contains)) {
+        bad();
+      }
+      final kind = e['kind'];
+      final review = e['reviewStatus'];
+      final country = e['country'];
+      final id = e['id'];
+      final locale = e['locale'];
+      final label = e['label'];
+      if (kind is! String ||
+          !_kinds.contains(kind) ||
+          review is! String ||
+          !_reviews.contains(review) ||
+          country is! String ||
+          !_country.hasMatch(country) ||
+          id is! String ||
+          !_entryId.hasMatch(id) ||
+          locale is! String ||
+          !_locales.contains(locale) ||
+          label is! String ||
+          !_plain(label, 200) ||
+          !_https(e['sourceUrl'])) {
+        bad();
+      }
+      final contact = opt(e['contact'], (v) => v.isNotEmpty && v.length <= 500);
+      final hours = opt(e['hours'], (v) => _plain(v, 200));
+      final verified = opt(e['verifiedAt'], _date.hasMatch);
+      final expires = opt(e['expiresAt'], _date.hasMatch);
+      if ((kind == 'guidance') != (contact == null) ||
+          (kind == 'web' && !_https(contact)) ||
+          (review == 'approved' &&
+              (verified == null ||
+                  expires == null ||
+                  expires.compareTo(verified) <= 0)) ||
+          !seen.add('$country|$id|$locale')) {
+        bad();
+      }
+      entries.add(
+        CatalogSafetyEntry(
+          country: country,
+          id: id,
+          kind: kind,
+          locale: locale,
+          label: label,
+          contact: contact,
+          hours: hours,
+          sourceUrl: e['sourceUrl'] as String,
+          verifiedAt: verified,
+          expiresAt: expires,
+          reviewStatus: review,
+        ),
+      );
+    }
+    return CatalogSafetyDirectory(
+      revision: revision,
+      contentHash: hash,
+      publishedAt: publishedAt,
+      entries: List.unmodifiable(entries),
+    );
   }
 
   CatalogRelease _parse(Object? doc, String keyId) {
@@ -305,7 +468,14 @@ class CatalogVerifier {
         throw const ReleaseRejected('revoked_key');
       }
     }
+    CatalogSafetyDirectory? directory;
+    if (doc.containsKey('safetyDirectory')) {
+      directory = _directory(
+        need<Map<String, Object?>>(doc, 'safetyDirectory'),
+      );
+    }
     return CatalogRelease(
+      safetyDirectory: directory,
       revokedKeyIds: List.unmodifiable(revokedKeyIds),
       sequence: sequence,
       issuedAt: issuedAt,
