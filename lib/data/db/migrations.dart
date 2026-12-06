@@ -152,6 +152,17 @@ CREATE TABLE journal_inbox(
 );
 ''';
 
+/// Content keys revoked by an accepted signed release (INF07, ADR-30): a
+/// release signed with one of them is refused for good, whatever its
+/// sequence. Not in the shared SQLite draft (gap C59).
+const String _revokedKeysV10 = r'''
+CREATE TABLE catalog_revoked_key(
+  key_id TEXT PRIMARY KEY,
+  revoked_by_sequence INTEGER NOT NULL CHECK(revoked_by_sequence > 0),
+  recorded_at INTEGER NOT NULL
+);
+''';
+
 /// Ordered list of all migrations. Never edit an entry after release; append.
 final List<Migration> appMigrations = List.unmodifiable([
   const Migration(
@@ -167,6 +178,7 @@ final List<Migration> appMigrations = List.unmodifiable([
   const Migration(7, 'sync shadow', _syncV7),
   const Migration(8, 'program sync', _programSyncV8),
   const Migration(9, 'journal sync', _journalSyncV9),
+  const Migration(10, 'revoked content keys', _revokedKeysV10),
 ]);
 
 int get latestSchemaVersion => appMigrations.last.version;

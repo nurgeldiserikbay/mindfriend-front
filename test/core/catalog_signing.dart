@@ -41,6 +41,7 @@ Map<String, Object?> releaseDoc(
   DateTime? issuedAt,
   DateTime? expiresAt,
   String keyId = 'k-1',
+  List<String>? revokedKeyIds,
 }) {
   final now = issuedAt ?? DateTime.utc(2025, 12, 1, 12);
   return {
@@ -52,5 +53,6 @@ Map<String, Object?> releaseDoc(
     'keyId': keyId,
     'packages': <Object?>[],
     'revocations': revocations,
+    'revokedKeyIds': ?revokedKeyIds,
   };
 }

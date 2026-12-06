@@ -151,4 +151,38 @@ void main() {
       expect(row.single['revoked'], 1);
     },
   );
+
+  test(
+    'INF07 a key revoked by an accepted release never signs again',
+    () async {
+      final second = await TestSigner.create();
+      final both = CatalogVerifier({'k-1': signer.spki, 'k-2': second.spki});
+      final byK2 = await both.verify(
+        await second.sign(
+          releaseDoc(3, keyId: 'k-2', revokedKeyIds: ['k-1']),
+          keyId: 'k-2',
+        ),
+      );
+      expect(byK2.revokedKeyIds, ['k-1']);
+      catalog.apply(byK2, today: _today);
+      expect(catalog.revokedKeyIds, {'k-1'});
+      // Even a higher sequence signed with the revoked key is refused.
+      final byK1 = await both.verify(await signer.sign(releaseDoc(9)));
+      expect(
+        () => catalog.apply(byK1, today: _today),
+        throwsA(
+          isA<ReleaseRejected>().having((e) => e.code, 'code', 'revoked_key'),
+        ),
+      );
+      expect(catalog.lastSequence, 3);
+      // A later release that no longer lists the key does not un-revoke it.
+      catalog.apply(
+        await both.verify(
+          await second.sign(releaseDoc(4, keyId: 'k-2'), keyId: 'k-2'),
+        ),
+        today: _today,
+      );
+      expect(catalog.revokedKeyIds, {'k-1'});
+    },
+  );
 }

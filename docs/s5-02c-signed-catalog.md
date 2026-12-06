@@ -24,7 +24,9 @@ Server side: mindfriend-admin S5-02a (signing), mindfriend-back S5-02b
   accepted (AGENTS.md). The verifier and repository take a release from
   whichever transport comes later.
 - `pinnedContentKeys` is empty in every build, so no release verifies:
-  production key custody (KMS/HSM, rotation) is an owner decision.
+  the owner has not run the key ceremony yet (INF07; mechanism and runbook
+  in mindfriend-admin `api/docs/inf07-content-keys.md`). Pin the active and
+  the `next` key together, so a compromised key can be revoked.
 - Remote packages are not installed: the catalog has card ids but no card
   bodies (gap C60); bundled content stays the source.
 - KK copy of the notice needs native review, as all KK/EN copy.
@@ -33,3 +35,12 @@ Server side: mindfriend-admin S5-02a (signing), mindfriend-back S5-02b
 
 - C59 `catalog_state` (last accepted sequence, key id, expiry) is not in
   the shared SQLite draft.
+
+## INF07 key revocation (migration V10)
+
+- A release may carry `revokedKeyIds`. The verifier refuses a release that
+  revokes its own signing key and malformed lists.
+- `CatalogRepository.apply` records revoked key ids in
+  `catalog_revoked_key` and refuses any later release signed with one of
+  them (`revoked_key`), even with a higher sequence. A later release that no
+  longer lists a key does not un-revoke it.
