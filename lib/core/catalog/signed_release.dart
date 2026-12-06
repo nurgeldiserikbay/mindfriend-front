@@ -77,6 +77,7 @@ class CatalogRelease {
     required this.keyId,
     required this.packages,
     required this.revocations,
+    this.revokedKeyIds = const [],
   });
 
   final int sequence;
@@ -85,6 +86,10 @@ class CatalogRelease {
   final String keyId;
   final List<CatalogPackageRef> packages;
   final List<CatalogRevocation> revocations;
+
+  /// INF07/ADR-30: content keys revoked for good. The app records them and
+  /// refuses any later release signed with one of them.
+  final List<String> revokedKeyIds;
 }
 
 class ReleaseRejected implements Exception {
@@ -284,7 +289,24 @@ class CatalogVerifier {
     if (sequence < 1 || !expiresAt.isAfter(issuedAt)) {
       throw const ReleaseRejected('malformed_body');
     }
+    final revokedKeyIds = <String>[];
+    if (doc.containsKey('revokedKeyIds')) {
+      final raw = need<List<Object?>>(doc, 'revokedKeyIds');
+      if (raw.isEmpty || raw.length > 100) {
+        throw const ReleaseRejected('malformed_body');
+      }
+      for (final k in raw) {
+        if (k is! String || !_keyId.hasMatch(k)) {
+          throw const ReleaseRejected('malformed_body');
+        }
+        revokedKeyIds.add(k);
+      }
+      if (revokedKeyIds.contains(keyId)) {
+        throw const ReleaseRejected('revoked_key');
+      }
+    }
     return CatalogRelease(
+      revokedKeyIds: List.unmodifiable(revokedKeyIds),
       sequence: sequence,
       issuedAt: issuedAt,
       expiresAt: expiresAt,
@@ -320,7 +342,10 @@ class CatalogVerifier {
   }
 }
 
-/// Pinned content signing keys (SPKI, base64) by key id. Empty until the
-/// owner sets up key custody (doc 34 INF07): no release verifies, so remote
-/// catalog updates stay off in every build.
+/// Pinned content signing keys (SPKI, base64) by key id: the active key and
+/// the `next` one, so a compromised key can be revoked by a release signed
+/// with the other (INF07, ADR-30; runbook in mindfriend-admin
+/// api/docs/inf07-content-keys.md). Empty until the owner runs the key
+/// ceremony: no release verifies, so remote catalog updates stay off in
+/// every build.
 const Map<String, String> pinnedContentKeys = {};

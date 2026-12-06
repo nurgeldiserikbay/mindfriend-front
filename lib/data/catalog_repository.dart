@@ -21,9 +21,10 @@ class CatalogApplied {
 /// Applies a verified signed release to the local workspace (ADR-14):
 /// newer sequence only, revocations are permanent, and planned tasks of
 /// affected programs from today on are cancelled on discovery (ENG-14,
-/// UX18). Remote content is not installed yet: packages carry verified
-/// card bodies (C60), but installing them waits for pinned production keys
-/// (INF07), so packages stay the bundled ones.
+/// UX18). A content key revoked by an accepted release never signs again
+/// (INF07). Remote content is not installed yet: packages carry verified
+/// card bodies (C60), but installing them waits for pinned production keys,
+/// so packages stay the bundled ones.
 class CatalogRepository {
   CatalogRepository(this._db, {required this.now, Uuid? uuid})
     : _uuid = uuid ?? const Uuid();
@@ -39,11 +40,19 @@ class CatalogRepository {
     return r.isEmpty ? null : r.first['sequence'] as int;
   }
 
+  Set<String> get revokedKeyIds => {
+    for (final r in _db.select('SELECT key_id FROM catalog_revoked_key'))
+      r['key_id'] as String,
+  };
+
   CatalogApplied apply(CatalogRelease release, {required LocalDate today}) {
     if (release.expiresAt.millisecondsSinceEpoch <= now()) {
       throw const ReleaseRejected('expired_release');
     }
     return _db.transaction(() {
+      if (revokedKeyIds.contains(release.keyId)) {
+        throw const ReleaseRejected('revoked_key');
+      }
       final last = lastSequence;
       if (last != null && release.sequence <= last) {
         throw const ReleaseRejected('stale_sequence');
@@ -77,6 +86,13 @@ class CatalogRepository {
             );
           }
         }
+      }
+      for (final k in release.revokedKeyIds) {
+        _db.execute(
+          'INSERT INTO catalog_revoked_key(key_id, revoked_by_sequence, recorded_at) '
+          'VALUES (?, ?, ?) ON CONFLICT(key_id) DO NOTHING',
+          [k, release.sequence, now()],
+        );
       }
       _db.execute(
         'INSERT INTO catalog_state(singleton, sequence, key_id, issued_at, expires_at, applied_at) '

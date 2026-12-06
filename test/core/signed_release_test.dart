@@ -190,6 +190,35 @@ void main() {
     }
   });
 
+  test(
+    'INF07 revokedKeyIds: read when present, own key or bad lists refused',
+    () async {
+      final r = await verifier.verify(
+        await signer.sign(releaseDoc(2, revokedKeyIds: ['old-1'])),
+      );
+      expect(r.revokedKeyIds, ['old-1']);
+      expect(
+        (await verifier.verify(await signer.sign(releaseDoc(2)))).revokedKeyIds,
+        isEmpty,
+      );
+      expect(
+        verifier.verify(
+          await signer.sign(releaseDoc(2, revokedKeyIds: ['k-1'])),
+        ),
+        rejected('revoked_key'),
+      );
+      for (final bad in [
+        <String>[],
+        ['Bad Id'],
+      ]) {
+        expect(
+          verifier.verify(await signer.sign(releaseDoc(2, revokedKeyIds: bad))),
+          rejected('malformed_body'),
+        );
+      }
+    },
+  );
+
   test('no keys are pinned in any build until key custody exists', () {
     expect(pinnedContentKeys, isEmpty);
   });
