@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mindfriend/core/catalog/signed_release.dart';
 
@@ -218,6 +221,72 @@ void main() {
       }
     },
   );
+
+  group('A10 safety directory in a signed release', () {
+    Map<String, Object?> row([Map<String, Object?> over = const {}]) => {
+      'country': 'KZ',
+      'id': 'test-1',
+      'kind': 'emergency',
+      'locale': 'ru',
+      'label': 'Тестовая запись',
+      'contact': '000',
+      'hours': null,
+      'sourceUrl': 'https://example.test',
+      'verifiedAt': null,
+      'expiresAt': null,
+      'reviewStatus': 'pending',
+      ...over,
+    };
+    Map<String, Object?> dir(List<Object?> entries, {String? hash}) => {
+      'revision': 2,
+      'contentHash':
+          hash ??
+          sha256.convert(utf8.encode(canonicalJson(entries))).toString(),
+      'publishedAt': '2025-12-01T10:00:00.000Z',
+      'entries': entries,
+    };
+    Future<Map<String, Object?>> release(Map<String, Object?> d) =>
+        signer.sign({...releaseDoc(4), 'safetyDirectory': d});
+
+    test('rows are read and the hash is checked', () async {
+      final r = await verifier.verify(await release(dir([row()])));
+      expect(r.safetyDirectory!.revision, 2);
+      expect(r.safetyDirectory!.entries.single.contact, '000');
+      expect(
+        (await verifier.verify(await signer.sign(releaseDoc(4))))
+            .safetyDirectory,
+        isNull,
+      );
+    });
+
+    final bad = <String, Map<String, Object?> Function()>{
+      'hash mismatch': () => dir([row()], hash: 'f' * 64),
+      'guidance with contact': () => dir([
+        row({'kind': 'guidance'}),
+      ]),
+      'approved without dates': () => dir([
+        row({'reviewStatus': 'approved'}),
+      ]),
+      'http source': () => dir([
+        row({'sourceUrl': 'http://example.test'}),
+      ]),
+      'duplicate row': () => dir([row(), row()]),
+      'unknown field': () => dir([
+        row({'extra': 1}),
+      ]),
+      'markup in label': () => dir([
+        row({'label': '<b>x</b>'}),
+      ]),
+    };
+    for (final MapEntry(:key, :value) in bad.entries) {
+      test('$key is refused', () async {
+        expect(
+          verifier.verify(await release(value())),
+          rejected('malformed_body'),
+        );
+      });
+    }
+  });
 
   test('no keys are pinned in any build until key custody exists', () {
     expect(pinnedContentKeys, isEmpty);
